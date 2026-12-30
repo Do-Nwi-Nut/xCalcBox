@@ -897,6 +897,7 @@ def attach_formula_completer(ed):
     ed.textEdited.connect(_on_edit)
     ed._formula_comp = comp
     ed._formula_kf = kf
+    ed._formula_insert = _insert
     return comp
 
 class Deleg(QStyledItemDelegate):
@@ -907,6 +908,24 @@ class Deleg(QStyledItemDelegate):
         return ed
 
     def eventFilter(s, ed, ev):
+        comp = getattr(ed, "_formula_comp", None)
+        if comp and comp.popup().isVisible():
+            if ev.type() == QEvent.Type.FocusOut and QApplication.focusWidget() is comp.popup():
+                return False
+            if ev.type() == QEvent.Type.KeyPress:
+                if ev.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                    idx = comp.popup().currentIndex()
+                    fn = idx.data() if idx.isValid() else comp.currentCompletion()
+                    if fn:
+                        ed._formula_insert(fn)
+                        comp.popup().hide()
+                        return True
+                if ev.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+                    QApplication.sendEvent(comp.popup(), ev)
+                    return True
+                if ev.key() == Qt.Key.Key_Escape:
+                    comp.popup().hide()
+                    return True
         if ev.type() == QEvent.Type.FocusOut:
             v = s.parent()
             if QApplication.focusWidget() is v and v._ref_ctx(ed) is not None: return False
