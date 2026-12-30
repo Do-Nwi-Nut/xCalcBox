@@ -1,19 +1,31 @@
 #!/usr/bin/env python3
-"""PyQt6 시트 계산기 (Excel 함수 지원) - pip install PyQt6"""
-import sys, re, math, json, csv, statistics, datetime, random, time
+"""PySide6 시트 계산기 (Excel 함수 지원) - pip install PySide6"""
+import sys, re, math, json, csv, statistics, datetime, random, time, traceback
 from pathlib import Path
-from PyQt6.QtCore import Qt, QItemSelectionModel, QAbstractTableModel, QModelIndex, QSettings, QEvent, QTimer, QPoint
-from PyQt6.QtGui import QColor, QAction, QKeySequence, QFont, QBrush, QCursor, QPixmap, QPainter, QIcon
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTableView,
+from PySide6.QtCore import Qt, QItemSelectionModel, QItemSelection, QAbstractTableModel, QModelIndex, QSettings, QEvent, QTimer, QPoint, QStandardPaths
+from PySide6.QtGui import QColor, QAction, QKeySequence, QFont, QBrush, QCursor, QPixmap, QPainter, QIcon
+from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTableView,
     QLineEdit, QLabel, QComboBox, QPushButton, QDialog, QFormLayout, QFontComboBox, QSpinBox,
-    QColorDialog, QScrollArea, QFileDialog, QAbstractItemView, QListWidget, QInputDialog, QStyledItemDelegate, QMessageBox, QMenu, QSplitter, QToolButton)
+    QColorDialog, QScrollArea, QFileDialog, QAbstractItemView, QListWidget, QInputDialog, QStyledItemDelegate, QMessageBox, QMenu, QSplitter, QToolButton, QTextBrowser)
 
 # ───────────── 다국어 (ko, ja, en) ─────────────
 LANGS = [("한국어", "ko"), ("日本語", "ja"), ("English", "en")]
 LANG = "ko"
 S = {
  "file": ("파일", "ファイル", "File"), "new": ("새로 만들기", "新規", "New"),
- "open": ("CSV 열기", "CSVを開く", "Open CSV"), "save": ("CSV 저장", "CSVを保存", "Save CSV"),
+ "open": ("열기 (xlsx / CSV)", "開く (xlsx / CSV)", "Open (xlsx / CSV)"),
+ "pick_sheet": ("불러올 시트를 선택하세요", "読み込むシートを選択してください", "Select a sheet to load"),
+ "truncated": ("시트가 200행 × 26열보다 커서 범위를 벗어난 셀은 불러오지 못했습니다.",
+               "シートが200行×26列を超えているため、範囲外のセルは読み込めませんでした。",
+               "The sheet is larger than 200 rows × 26 columns; cells outside were skipped."),
+ "undo": ("실행 취소", "元に戻す", "Undo"), "redo": ("다시 실행", "やり直し", "Redo"),
+ "save": ("엑셀로 내보내기 (.xlsx)", "Excelにエクスポート (.xlsx)", "Export to Excel (.xlsx)"),
+ "paste": ("붙여넣기", "貼り付け", "Paste"),
+ "paste_val": ("값만 붙여넣기", "値のみ貼り付け", "Paste values only"),
+ "paste_tr": ("행/열 바꿔 붙여넣기 (값)", "行/列を入れ替えて貼り付け (値)", "Paste transposed (values)"),
+ "no_openpyxl": ("xlsx 내보내기에는 openpyxl 이 필요합니다.\n\n  pip install openpyxl",
+                 "xlsxの書き出しには openpyxl が必要です。\n\n  pip install openpyxl",
+                 "openpyxl is required for xlsx export.\n\n  pip install openpyxl"),
  "quit": ("종료", "終了", "Quit"), "theme": ("테마", "テーマ", "Theme"), "lang": ("언어", "言語", "Language"),
  "custom": ("사용자 지정...", "カスタマイズ...", "Customize..."),
  "default": ("기본 테마", "デフォルトテーマ", "Default"), "count": ("개수", "個数", "Count"),
@@ -49,6 +61,9 @@ S = {
  "cell_color_reset": ("셀 색상 초기화", "セル色リセット", "Reset Cell Colors"),
  "export_cfg": ("설정 내보내기", "設定エクスポート", "Export Config"),
  "import_cfg": ("설정 불러오기", "設定インポート", "Import Config"),
+ "help": ("도움말", "ヘルプ", "Help"),
+ "help_guide": ("단축키 및 함수 안내", "ショートカット・関数ガイド", "Shortcuts & Functions"),
+ "about": ("XcelBox 정보 / 라이선스", "XcelBox について / ライセンス", "About XcelBox / Licenses"),
 }
 def tr(k): return S[k][[c for _, c in LANGS].index(LANG)]
 
@@ -74,8 +89,8 @@ THEMES = {
  "Ocean": ("#0a2540", "#d6ecff", "#07203a", "#12395f", "#1ca3ec", "#1d4a75"),
  "Blue Sky": ("#e3f2fd", "#0d3c61", "#ffffff", "#bbdefb", "#42a5f5", "#b3d4ef"),
  "Deep Blue": ("#0b1230", "#dbe4ff", "#08102a", "#16224f", "#3d5afe", "#26346e"),
- "Discord": ("#313338", "#dbdee1", "#2b2d31", "#1e1f22", "#5865f2", "#3f4147"),
- "Pokémon": ("#fff8dc", "#222222", "#ffffff", "#ffcb05", "#3b4cca", "#e6c200"),
+ "Blurple Dark": ("#313338", "#dbdee1", "#2b2d31", "#1e1f22", "#5865f2", "#3f4147"),
+ "Sunny Gold": ("#fff8dc", "#222222", "#ffffff", "#ffcb05", "#3b4cca", "#e6c200"),
  "Ark": ("#10161a", "#c7e6f0", "#0b1013", "#1b2830", "#e07b00", "#2a3b45"),
  "Atom One Dark": ("#282c34", "#abb2bf", "#21252b", "#2c313a", "#61afef", "#3e4451"),
  "Black Mint": ("#0a0a0a", "#c9f5e1", "#000000", "#141414", "#3eb489", "#1f2f28"),
@@ -95,7 +110,23 @@ def make_colors(t):
                 select_bg=ac, select_text=contrast(ac), input_bg=cell, input_text=tx, button_bg=hd,
                 button_text=tx, status_bg=hd, status_text=tx)
 
-MEMO_FILE = Path.home() / ".pysheet_calc_memos.json"
+THEME_ALIASES = {"Discord": "Blurple Dark", "Pokémon": "Sunny Gold"}
+
+def get_app_data_dir():
+    base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
+    p = Path(base) if base else (Path.home() / ".xcelbox")
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+def get_memo_file():
+    target = get_app_data_dir() / "memos.json"
+    legacy = Path.home() / ".pysheet_calc_memos.json"
+    if not target.exists() and legacy.exists():
+        try:
+            target.write_text(legacy.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
+    return target
 
 QSS = """
 QWidget{background:%(window_bg)s;color:%(window_text)s;%(f_ui)s}
@@ -133,14 +164,14 @@ def make_color_icon(color_hex):
     return QIcon(pixmap)
 
 def toggle_f4_ref(text, pos):
-    m = re.finditer(r"(\$?[A-Z]{1,3})(\$?\d+)", text)
+    m = re.finditer(r"(\$?[A-Za-z]{1,3})(\$?\d+)", text)
     for match in m:
         start, end = match.span()
         if start <= pos <= end:
             col_part, row_part = match.group(1), match.group(2)
             has_c_abs = col_part.startswith("$")
             has_r_abs = row_part.startswith("$")
-            c_name = col_part.lstrip("$")
+            c_name = col_part.lstrip("$").upper()
             r_name = row_part.lstrip("$")
             
             if not has_c_abs and not has_r_abs:
@@ -199,30 +230,73 @@ def is_formula(t):
     if calc_like(t): return True
     return False
 
+REF_RE = re.compile(r"(?<![A-Za-z0-9_.])(\$?)([A-Za-z]{1,3})(\$?)([1-9]\d*)(?![\w(])")
+NUM_RE = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?", re.I)
+
 def shift_formula(formula, dr, dc):
+    """상대 참조를 (dr, dc)만큼 이동 ($ 절대 참조는 유지, 문자열/함수명은 건드리지 않음)"""
     if not is_formula(formula):
         return formula
-
     has_eq = formula.startswith("=")
-    f_body = formula[1:] if has_eq else formula
+    body = formula[1:] if has_eq else formula
 
     def replace_ref(m):
-        c_abs, c_str, r_abs, r_str = m.group(1), m.group(2), m.group(3), m.group(4)
-        c_val = col_idx(c_str)
-        r_val = int(r_str) - 1
+        c_abs, c_str, r_abs, r_str = m.group(1), m.group(2).upper(), m.group(3), m.group(4)
+        c_val, r_val = col_idx(c_str), int(r_str) - 1
+        if not c_abs: c_val = max(0, c_val + dc)
+        if not r_abs: r_val = max(0, r_val + dr)
+        return (f"${c_str}" if c_abs else col_name(c_val)) + (f"${r_str}" if r_abs else str(r_val + 1))
 
-        if not c_abs:
-            c_val = max(0, c_val + dc)
-        if not r_abs:
-            r_val = max(0, r_val + dr)
+    parts = re.split(r'("[^"]*")', body)
+    for i in range(0, len(parts), 2):
+        parts[i] = REF_RE.sub(replace_ref, parts[i])
+    nb = "".join(parts)
+    return "=" + nb if has_eq else nb
 
-        new_c = f"${c_str}" if c_abs else col_name(c_val)
-        new_r = f"${r_str}" if r_abs else str(r_val + 1)
-        return new_c + new_r
+def fmt_full(v):
+    """외부 복사용: 함수가 아닌 계산된 값 그대로 (소수점 15자리까지)"""
+    if v is None: return ""
+    if isinstance(v, Err): return v.code
+    if isinstance(v, float) and not isinstance(v, Dt):
+        if not math.isfinite(v): return str(v)
+        return str(int(v)) if v == int(v) and abs(v) < 1e15 else f"{v:.15g}"
+    return fmt(v)
 
-    pattern = r"(\$?)([A-Z]{1,3})(\$?)([1-9]\d*)"
-    new_body = re.sub(pattern, replace_ref, f_body)
-    return "=" + new_body if has_eq else new_body
+def val_to_raw(v):
+    """계산된 값을 '값으로 붙여넣기' 했을 때 셀에 들어갈 입력 문자열로 변환"""
+    t = fmt_full(v)
+    if isinstance(v, str) and t and (t[0] in "'=" or is_formula(t) or NUM_RE.fullmatch(t.strip())):
+        return "'" + t          # 문자열이 수식/숫자로 오해되지 않게
+    return t
+
+def text_to_raw(t):
+    """읽어 들인 '문자열'이 수식/숫자로 오해되지 않도록 텍스트 표시(')를 붙임"""
+    if t and (t[0] in "'=" or is_formula(t) or NUM_RE.fullmatch(t.strip())): return "'" + t
+    return t
+
+def xl_cell_to_raw(cell):
+    v = cell.value
+    if v is None: return ""
+    if cell.data_type == "f":                              # 수식
+        t = str(getattr(v, "text", v)).replace("_xlfn.", "").replace("_xlws.", "")
+        return t if t.startswith("=") else "=" + t
+    if isinstance(v, bool): return "TRUE" if v else "FALSE"
+    if isinstance(v, (int, float)): return fmt_full(float(v))
+    if isinstance(v, datetime.datetime): return "'" + Dt(serial(v)).show()
+    if isinstance(v, datetime.date): return "'" + v.strftime("%Y-%m-%d")
+    return text_to_raw(str(v))
+
+XLFN = re.compile(r"\b(CONCAT|TEXTJOIN|IFS|XOR|DAYS)\(")
+
+def xl_formula(t):
+    """계산기 수식 -> 엑셀 수식 ('=' 추가, 대문자화, 괄호 자동 닫기, 신규 함수 접두어)"""
+    body = (t[1:] if t.startswith("=") else t).strip()
+    parts = re.split(r'("[^"]*"?)', body)
+    opn = 0
+    for i in range(0, len(parts), 2):
+        parts[i] = XLFN.sub(r"_xlfn.\1(", parts[i].upper())
+        opn += parts[i].count("(") - parts[i].count(")")
+    return "=" + "".join(parts) + ")" * max(opn, 0)
 
 class Err(Exception):
     def __init__(s, code): super().__init__(code); s.code = code
@@ -483,7 +557,19 @@ class Sheet:
 
 class Model(QAbstractTableModel):
     ROWS, COLS = 200, 26
-    def __init__(s): super().__init__(); s.sh = Sheet(); s.hl = None; s.hl_color = QColor(0, 0, 0, 0)
+    def __init__(s):
+        super().__init__(); s.sh = Sheet(); s.hl = None; s.hl_color = QColor(0, 0, 0, 0)
+        s.undo_st, s.redo_st = [], []
+    def _snap(s): return dict(s.sh.raw), {k: dict(v) for k, v in s.sh.style.items()}
+    def push_undo(s):
+        s.undo_st.append(s._snap()); del s.undo_st[:-100]; s.redo_st.clear()
+    def _restore(s, snap):
+        s.sh.raw, s.sh.style = snap; s.sh.cache.clear()
+        s.dataChanged.emit(s.index(0, 0), s.index(s.ROWS - 1, s.COLS - 1))
+    def undo(s):
+        if s.undo_st: s.redo_st.append(s._snap()); s._restore(s.undo_st.pop())
+    def redo(s):
+        if s.redo_st: s.undo_st.append(s._snap()); s._restore(s.redo_st.pop())
     def rowCount(s, p=QModelIndex()): return s.ROWS
     def columnCount(s, p=QModelIndex()): return s.COLS
     def headerData(s, sec, o, role=Qt.ItemDataRole.DisplayRole):
@@ -512,29 +598,35 @@ class Model(QAbstractTableModel):
         if role != Qt.ItemDataRole.EditRole: return False
         s.put({(i.row(), i.column()): str(v)}); return True
     def put(s, d):
+        if any((str(v).strip() == "" and k in s.sh.raw) or (str(v).strip() != "" and s.sh.raw.get(k) != str(v))
+               for k, v in d.items()):
+            s.push_undo()
         for k, v in d.items():
             if str(v).strip() == "": s.sh.raw.pop(k, None)
             else: s.sh.raw[k] = str(v)
         s.sh.cache.clear()
         s.dataChanged.emit(s.index(0, 0), s.index(s.ROWS - 1, s.COLS - 1))
     def set_cell_style(s, keys, bg=None, fg=None):
+        s.push_undo()
         for k in keys:
             if k not in s.sh.style: s.sh.style[k] = {}
             if bg is not None: s.sh.style[k]["bg"] = bg
             if fg is not None: s.sh.style[k]["fg"] = fg
         s.dataChanged.emit(s.index(0, 0), s.index(s.ROWS - 1, s.COLS - 1))
     def reset_cell_style(s, keys):
+        s.push_undo()
         for k in keys:
             s.sh.style.pop(k, None)
         s.dataChanged.emit(s.index(0, 0), s.index(s.ROWS - 1, s.COLS - 1))
     def reset_data(s, d, styles=None):
+        s.undo_st.clear(); s.redo_st.clear()
         s.beginResetModel()
         s.sh.raw = dict(d)
         s.sh.style = dict(styles or {})
         s.sh.cache.clear()
         s.endResetModel()
 
-OPS = "=(,+-*/^<>&;"
+OPS = "=(,+-*/^<>&;:"
 
 class Deleg(QStyledItemDelegate):
     def eventFilter(s, ed, ev):
@@ -557,6 +649,7 @@ class Table(QTableView):
         super().__init__()
         s._drag = s._prev = s._last = None
         s._fill_drag = None
+        s._clip = None          # 내부 복사 정보 (수식 원본)
         s._dg = Deleg(s); s.setItemDelegate(s._dg)
         QApplication.instance().focusChanged.connect(s._focus)
         s.setMouseTracking(True)
@@ -565,11 +658,21 @@ class Table(QTableView):
 
     def show_context_menu(s, pos):
         menu = QMenu(s)
+        can = bool(QApplication.clipboard().text()) or s._clip is not None
+        a_p = menu.addAction(tr("paste"))
+        a_pv = menu.addAction(tr("paste_val"))
+        a_pt = menu.addAction(tr("paste_tr"))
+        for a in (a_p, a_pv, a_pt): a.setEnabled(can)
+        menu.addSeparator()
         a_bg = menu.addAction(tr("cell_bg_btn"))
         a_fg = menu.addAction(tr("cell_fg_btn"))
         a_rst = menu.addAction(tr("cell_color_reset"))
         action = menu.exec(s.viewport().mapToGlobal(pos))
         
+        if action is None: return
+        if action == a_p: s.paste("formula"); return
+        if action == a_pv: s.paste("values"); return
+        if action == a_pt: s.paste("transpose"); return
         main_win = s.window()
         if action == a_bg and hasattr(main_win, "change_cell_bg"): main_win.change_cell_bg()
         elif action == a_fg and hasattr(main_win, "change_cell_fg"): main_win.change_cell_fg()
@@ -598,6 +701,7 @@ class Table(QTableView):
         return None
 
     def _set_ref(s, w, a, b, st, n):
+        if w.text()[:st].rstrip().endswith(":"): a = b      # 'SUM(B4:' 뒤에는 끝 셀 하나만
         r0, r1 = sorted((a[0], b[0])); c0, c1 = sorted((a[1], b[1]))
         tl = f"{col_name(c0)}{r0 + 1}"
         r = tl if (r0, c0) == (r1, c1) else f"{tl}:{col_name(c1)}{r1 + 1}"
@@ -788,6 +892,12 @@ class Table(QTableView):
                 e.accept()
                 return
         if e.matches(QKeySequence.StandardKey.Copy): s.copy_sel()
+        elif e.matches(QKeySequence.StandardKey.Cut):
+            s.copy_sel()
+            if s._clip: s._clip["cut"] = True
+            s.model().put({(i.row(), i.column()): "" for i in s.selectedIndexes()})
+        elif e.matches(QKeySequence.StandardKey.Undo): s.model().undo()
+        elif e.matches(QKeySequence.StandardKey.Redo): s.model().redo()
         elif e.matches(QKeySequence.StandardKey.Paste): s.paste()
         elif e.key() == Qt.Key.Key_Delete:
             s.model().put({(i.row(), i.column()): "" for i in s.selectedIndexes()})
@@ -798,21 +908,60 @@ class Table(QTableView):
         if not idx: return
         r0, r1 = min(i.row() for i in idx), max(i.row() for i in idx)
         c0, c1 = min(i.column() for i in idx), max(i.column() for i in idx)
-        raw = s.model().sh.raw
-        QApplication.clipboard().setText("\n".join(
-            "\t".join(raw.get((r, c), "") for c in range(c0, c1 + 1)) for r in range(r0, r1 + 1)))
+        sh = s.model().sh
+        rows, cols = range(r0, r1 + 1), range(c0, c1 + 1)
+        vals = [[sh.value((r, c)) for c in cols] for r in rows]
+        # 외부(클립보드 텍스트)에는 함수가 아니라 계산된 숫자/값만 복사
+        text = "\n".join("\t".join(fmt_full(v) for v in row) for row in vals)
+        QApplication.clipboard().setText(text)
+        # 앱 내부 붙여넣기용으로는 수식 원본을 따로 보관
+        s._clip = dict(text=text, origin=(r0, c0),
+                       raw=[[sh.raw.get((r, c), "") for c in cols] for r in rows],
+                       vraw=[[val_to_raw(v) for v in row] for row in vals])
 
-    def paste(s):
-        text = QApplication.clipboard().text().replace("\r", "")
-        if not text: return
-        grid = [l.split("\t") for l in text.rstrip("\n").split("\n")]
-        sel = s.selectedIndexes()
-        if len(grid) == 1 and len(grid[0]) == 1 and len(sel) > 1:
-            s.model().put({(i.row(), i.column()): grid[0][0] for i in sel}); return
-        r0 = min((i.row() for i in sel), default=0); c0 = min((i.column() for i in sel), default=0)
-        m = s.model()
-        m.put({(r0 + r, c0 + c): v for r, row in enumerate(grid) for c, v in enumerate(row)
-               if r0 + r < m.ROWS and c0 + c < m.COLS})
+    def paste(s, mode="formula"):
+        """mode: formula(내부=수식 복사) / values(값만) / transpose(행·열 바꿔서, 값)"""
+        cb = QApplication.clipboard().text().replace("\r", "")
+        c = s._clip
+        internal = c is not None and cb == c["text"]       # 클립보드가 우리가 복사한 그대로일 때만 내부
+        if internal:
+            raw_g, val_g, org = c["raw"], c["vraw"], c["origin"]
+        else:
+            if not cb: return
+            raw_g = [l.split("\t") for l in cb.rstrip("\n").split("\n")]
+            w = max(len(r) for r in raw_g)
+            raw_g = val_g = [r + [""] * (w - len(r)) for r in raw_g]
+            org = None
+        use_vals = mode != "formula"
+        src = val_g if use_vals else raw_g
+        if mode == "transpose": src = [list(r) for r in zip(*src)]
+        moved = internal and c.get("cut")                  # 잘라내기 후 붙여넣기 = 이동: 참조 유지
+        shift = internal and not use_vals and not moved     # 내부 수식 복사: 상대 참조 이동
+        if internal: c["cut"] = False
+
+        m = s.model(); sel = s.selectedIndexes(); cur = s.currentIndex()
+        if sel: r0 = min(i.row() for i in sel); c0 = min(i.column() for i in sel)
+        elif cur.isValid(): r0, c0 = cur.row(), cur.column()
+        else: r0 = c0 = 0
+
+        out = {}
+        if len(src) == 1 and len(src[0]) == 1 and len(sel) > 1:
+            for i in sel:
+                v = src[0][0]
+                if shift: v = shift_formula(v, i.row() - org[0], i.column() - org[1])
+                out[(i.row(), i.column())] = v
+        else:
+            for r, row in enumerate(src):
+                for cc, v in enumerate(row):
+                    tr_, tc_ = r0 + r, c0 + cc
+                    if tr_ >= m.ROWS or tc_ >= m.COLS: continue
+                    if shift: v = shift_formula(v, r0 - org[0], c0 - org[1])
+                    out[(tr_, tc_)] = v
+        m.put(out)
+        if out:                                            # 붙여넣은 영역 선택
+            rr = [k[0] for k in out]; cs = [k[1] for k in out]
+            s.selectionModel().select(QItemSelection(m.index(min(rr), min(cs)), m.index(max(rr), max(cs))),
+                                      QItemSelectionModel.SelectionFlag.ClearAndSelect)
 
 class Dlg(QDialog):
     def __init__(s, main):
@@ -858,7 +1007,7 @@ class Dlg(QDialog):
 
     def export_cfg(s):
         cfg = dict(lang=LANG, theme=s.m.theme, colors=s.colors, fonts=s.fonts)
-        p, _ = QFileDialog.getSaveFileName(s, tr("export_cfg"), "pysheet_config.json", "JSON (*.json)")
+        p, _ = QFileDialog.getSaveFileName(s, tr("export_cfg"), "xcelbox_config.json", "JSON (*.json)")
         if p:
             Path(p).write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -867,11 +1016,29 @@ class Dlg(QDialog):
         if p:
             try:
                 cfg = json.loads(Path(p).read_text(encoding="utf-8"))
-                s.colors = cfg.get("colors", s.colors)
-                s.fonts = cfg.get("fonts", s.fonts)
-                if "theme" in cfg and cfg["theme"] in THEMES:
-                    s.m.theme = cfg["theme"]
-                if "lang" in cfg:
+                if not isinstance(cfg, dict):
+                    raise ValueError("Invalid config format")
+                raw_theme = THEME_ALIASES.get(cfg.get("theme"), cfg.get("theme"))
+                if raw_theme in THEMES:
+                    s.m.theme = raw_theme
+                raw_colors = cfg.get("colors")
+                if isinstance(raw_colors, dict):
+                    for k in COLOR_KEYS:
+                        v = raw_colors.get(k)
+                        if isinstance(v, str) and QColor(v).isValid():
+                            s.colors[k] = v
+                raw_fonts = cfg.get("fonts")
+                if isinstance(raw_fonts, dict):
+                    for k in FONT_KEYS:
+                        v = raw_fonts.get(k)
+                        if isinstance(v, (list, tuple)) and len(v) == 2 and isinstance(v[0], str):
+                            try:
+                                sz = max(6, min(48, int(v[1])))
+                                s.fonts[k] = [v[0], sz]
+                            except (TypeError, ValueError):
+                                pass
+                valid_langs = {c for _, c in LANGS}
+                if cfg.get("lang") in valid_langs:
                     global LANG
                     LANG = cfg["lang"]
                 s.build()
@@ -907,11 +1074,12 @@ class Main(QMainWindow):
         s.current_memo_index = 0
         s.last_bg_color = "#ffffcc"
         s.last_fg_color = "#000000"
-        s.st = QSettings("PySheetCalc", "App")
+        s.st = QSettings(str(get_app_data_dir() / "settings.ini"), QSettings.Format.IniFormat)
         try: cfg = json.loads(s.st.value("cfg", "{}") or "{}")
         except ValueError: cfg = {}
         LANG = cfg.get("lang", "ko")
-        s.theme = cfg.get("theme", "default") if cfg.get("theme") in THEMES else "default"
+        raw_theme = THEME_ALIASES.get(cfg.get("theme", "default"), cfg.get("theme", "default"))
+        s.theme = raw_theme if raw_theme in THEMES else "default"
         s.colors = {**make_colors(s.theme), **cfg.get("colors", {})}
         s.fonts = {**{k: list(v) for k, v in DEF_FONTS.items()}, **cfg.get("fonts", {})}
 
@@ -980,8 +1148,20 @@ class Main(QMainWindow):
 
         s.m_file = s.menuBar().addMenu("")
         s.acts = []
-        for key, fn in (("new", s.new), ("open", s.open_csv), ("save", s.save_csv), ("quit", s.close)):
-            a = QAction(s); a.triggered.connect(fn); s.m_file.addAction(a); s.acts.append((a, key))
+        SK = dict(new=QKeySequence.StandardKey.New, open=QKeySequence.StandardKey.Open, save=QKeySequence.StandardKey.Save)
+        for key, fn in (("new", s.new), ("open", s.open_file), ("save", s.save_xlsx), ("quit", s.close)):
+            a = QAction(s); a.triggered.connect(fn)
+            if key in SK: a.setShortcut(SK[key]); s.m_file.addAction(a); s.acts.append((a, key))
+
+        s.m_view = s.menuBar().addMenu("")
+        s.a_memo_toggle = QAction(s)
+        s.a_memo_toggle.triggered.connect(s.toggle_memo)
+        s.m_view.addAction(s.a_memo_toggle)
+
+        s.m_help = s.menuBar().addMenu("")
+        s.a_guide = QAction(s); s.a_guide.triggered.connect(s.open_guide)
+        s.a_about = QAction(s); s.a_about.triggered.connect(s.open_about)
+        s.m_help.addAction(s.a_guide); s.m_help.addAction(s.a_about)
 
         s.table.selectionModel().currentChanged.connect(s.on_cur)
         s.table.selectionModel().selectionChanged.connect(lambda *_: s.update_status())
@@ -1001,7 +1181,9 @@ class Main(QMainWindow):
             s.model.reset_data(raw, style)
         
         g = s.st.value("geo")
-        if g: s.restoreGeometry(g)
+        if g and s.restoreGeometry(g):
+            if not any(scr.availableGeometry().intersects(s.frameGeometry()) for scr in QApplication.screens()):
+                s.resize(1100, 650)
 
         # 시작 시 수식 입력칸이 아니라 표(셀 선택 상태)에 포커스, 마지막에 선택했던 셀을 현재 셀로
         try: lr, lc = (int(x) for x in str(s.st.value("last_cell", "0,0")).split(","))
@@ -1093,11 +1275,55 @@ class Main(QMainWindow):
         
         s.b_fill.setText(tr("fill")); s.formula.setPlaceholderText(tr("ph")); s.update_status()
         
-        if hasattr(s, "m_view"): s.m_view.setTitle(tr("view"))
+        if hasattr(s, "m_view"):
+            s.m_view.setTitle(tr("view"))
+            s.a_memo_toggle.setText(tr("memo") + "  (Alt ×2)")
+        if hasattr(s, "m_help"):
+            s.m_help.setTitle(tr("help"))
+            s.a_guide.setText(tr("help_guide"))
+            s.a_about.setText(tr("about"))
         for b, k in s.mbtns: b.setText(tr(k))
         s.refresh_memo_list_titles()
 
     def open_settings(s): Dlg(s).exec()
+    def open_guide(s):
+        dlg = QDialog(s); dlg.setWindowTitle(tr("help_guide")); dlg.resize(520, 480)
+        lay = QVBoxLayout(dlg)
+        tb = QTextBrowser(); tb.setReadOnly(True)
+        funcs = ", ".join(sorted(k for k in F.keys() if k not in ("TRUE", "FALSE")))
+        tb.setHtml(
+            f"<h3>XcelBox {tr('help_guide')}</h3>"
+            "<ul>"
+            "<li><b>Alt × 2</b>: Toggle Memory Panel</li>"
+            "<li><b>F4</b> (while editing): Toggle $A$1 / A$1 / $A1 / A1</li>"
+            "<li><b>Ctrl+C / Ctrl+X / Ctrl+V</b>: Copy / Cut / Paste (with relative ref shift)</li>"
+            "<li><b>Ctrl+Z / Ctrl+Y</b>: Undo / Redo (up to 100 steps)</li>"
+            "<li><b>Drag bottom-right handle</b>: Auto-fill sequence or shifted formulas</li>"
+            "<li><b>Auto formula</b>: Works with or without leading <code>=</code> (e.g. <code>SUM(A1:A5)</code>)</li>"
+            "</ul>"
+            f"<h4>Supported Functions ({len(F) - 2})</h4>"
+            f"<p style='line-height:1.5'>{funcs}</p>"
+        )
+        lay.addWidget(tb)
+        b = QPushButton(tr("close")); b.clicked.connect(dlg.accept); lay.addWidget(b)
+        dlg.exec()
+    def open_about(s):
+        dlg = QDialog(s); dlg.setWindowTitle(tr("about")); dlg.resize(460, 340)
+        lay = QVBoxLayout(dlg)
+        tb = QTextBrowser(); tb.setReadOnly(True)
+        tb.setHtml(
+            "<h3>XcelBox 1.0.0</h3>"
+            "<p>Lightweight independent spreadsheet calculator with Excel-compatible formulas.</p>"
+            "<h4>Open-Source Licenses</h4>"
+            "<ul>"
+            "<li><b>PySide6 (Qt for Python)</b> — LGPL v3</li>"
+            "<li><b>openpyxl</b> — MIT License</li>"
+            "<li><b>Python Standard Library</b> — PSF License</li>"
+            "</ul>"
+        )
+        lay.addWidget(tb)
+        b = QPushButton(tr("close")); b.clicked.connect(dlg.accept); lay.addWidget(b)
+        dlg.exec()
     def set_theme(s, k):
         s.theme = k; s.colors = make_colors(k); s.apply_style(); s.save()
     def set_lang(s, c):
@@ -1110,7 +1336,6 @@ class Main(QMainWindow):
         if i.isValid():
             s.name.setText(f"{col_name(i.column())}{i.row() + 1}")
             s.formula.setText(s.model.sh.raw.get((i.row(), i.column()), ""))
-        s.retr()
 
     def commit(s, fill):
         cur = s.table.currentIndex(); sel = s.table.selectedIndexes()
@@ -1128,18 +1353,13 @@ class Main(QMainWindow):
 
     def load_memo_data(s):
         try:
-            data = json.loads(MEMO_FILE.read_text(encoding="utf-8"))
+            data = json.loads(get_memo_file().read_text(encoding="utf-8"))
             s.current_work_memo = data.get("current_work", dict(title=tr("current_work"), time=s.now(), raw={}, style={}))
             s.memos = data.get("memos", [])
         except Exception:
             s.current_work_memo = dict(title=tr("current_work"), time=s.now(), raw={}, style={})
             s.memos = []
-        
-        s.m_view = s.menuBar().addMenu("")
-        toggle_action = QAction(tr("memo") + "  (Alt ×2)", s)
-        toggle_action.triggered.connect(s.toggle_memo)
-        s.m_view.addAction(toggle_action)
-        
+
         s.refresh_memo_list(0)
 
     def refresh_memo_list(s, sel_idx=0):
@@ -1172,7 +1392,7 @@ class Main(QMainWindow):
     def persist_memos_to_disk(s):
         try:
             payload = {"current_work": s.current_work_memo, "memos": s.memos}
-            MEMO_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            get_memo_file().write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         except OSError: pass
 
     def auto_save_memo(s):
@@ -1292,22 +1512,94 @@ class Main(QMainWindow):
         s.table.clearSelection()
         s.auto_save_memo()
     
-    def open_csv(s):
-        p, _ = QFileDialog.getOpenFileName(s, "", "", "CSV (*.csv)")
+    def open_file(s):
+        p, _ = QFileDialog.getOpenFileName(s, "", "", "Excel / CSV (*.xlsx *.xlsm *.csv);;Excel (*.xlsx *.xlsm);;CSV (*.csv)")
         if not p: return
-        with open(p, newline="", encoding="utf-8-sig") as f: rows = list(csv.reader(f))
-        s.model.reset_data({(r, c): v for r, row in enumerate(rows) for c, v in enumerate(row)
-                            if v and r < Model.ROWS and c < Model.COLS}, {})
-        s.table.clearSelection()
-        s.auto_save_memo()
-        
-    def save_csv(s):
-        p, _ = QFileDialog.getSaveFileName(s, "", "sheet.csv", "CSV (*.csv)")
+        try:
+            res = s._read_xlsx(p) if p.lower().endswith((".xlsx", ".xlsm")) else s._read_csv(p)
+        except ImportError:
+            QMessageBox.warning(s, "XcelBox", tr("no_openpyxl")); return
+        except Exception as e:
+            QMessageBox.warning(s, "XcelBox", f"{type(e).__name__}: {e}"); return
+        if res is None: return                              # 시트 선택 취소
+        data, style, cut = res
+        s.model.reset_data(data, style)
+        s.table.clearSelection(); s.on_cur(); s.update_status(); s.auto_save_memo()
+        if cut: QMessageBox.information(s, "XcelBox", tr("truncated"))
+
+    def _read_csv(s, p):
+        for enc in ("utf-8-sig", "cp949"):                  # 한국어 엑셀이 만든 CSV(cp949)도 읽기
+            try:
+                with open(p, newline="", encoding=enc) as f: rows = list(csv.reader(f))
+                break
+            except UnicodeDecodeError: continue
+        else: raise ValueError("Unsupported text encoding")
+        cut = len(rows) > Model.ROWS or any(len(r) > Model.COLS for r in rows)
+        return ({(r, c): v for r, row in enumerate(rows) for c, v in enumerate(row)
+                 if v and r < Model.ROWS and c < Model.COLS}, {}, cut)
+
+    def _read_xlsx(s, p):
+        from openpyxl import load_workbook
+        wb = load_workbook(p)                               # 수식은 문자열("=SUM(..)")로 읽힘
+        try:
+            ws = wb.active
+            if len(wb.sheetnames) > 1:
+                name, ok = QInputDialog.getItem(s, "XcelBox", tr("pick_sheet"), wb.sheetnames,
+                                                wb.sheetnames.index(ws.title), False)
+                if not ok: return None
+                ws = wb[name]
+            cut = ws.max_row > Model.ROWS or ws.max_column > Model.COLS
+            data, style = {}, {}
+            for row in ws.iter_rows(max_row=Model.ROWS, max_col=Model.COLS):
+                for cell in row:
+                    k = (cell.row - 1, cell.column - 1)
+                    t = xl_cell_to_raw(cell)
+                    if t.strip(): data[k] = t
+                    st = {}
+                    try:
+                        if cell.fill and cell.fill.fill_type == "solid" and cell.fill.start_color.type == "rgb":
+                            rgb = cell.fill.start_color.rgb
+                            if isinstance(rgb, str) and len(rgb) == 8 and rgb != "00000000": st["bg"] = "#" + rgb[2:].lower()
+                        fc = cell.font.color if cell.font else None
+                        if fc is not None and fc.type == "rgb" and isinstance(fc.rgb, str) and len(fc.rgb) == 8 \
+                                and fc.rgb[2:] != "000000": st["fg"] = "#" + fc.rgb[2:].lower()
+                    except Exception: pass
+                    if st: style[k] = st
+            return data, style, cut
+        finally:
+            wb.close()
+
+    def save_xlsx(s):
+        try:
+            from openpyxl import Workbook
+            from openpyxl.styles import PatternFill, Font
+        except ImportError:
+            QMessageBox.warning(s, "XcelBox", tr("no_openpyxl")); return
+        p, _ = QFileDialog.getSaveFileName(s, "", "sheet.xlsx", "Excel (*.xlsx)")
         if not p: return
-        raw = s.model.sh.raw
-        R = max((k[0] for k in raw), default=0) + 1; C = max((k[1] for k in raw), default=0) + 1
-        with open(p, "w", newline="", encoding="utf-8-sig") as f:
-            csv.writer(f).writerows([[raw.get((r, c), "") for c in range(C)] for r in range(R)])
+        if not p.lower().endswith(".xlsx"): p += ".xlsx"
+        wb = Workbook(); ws = wb.active
+        for (r, c), t in s.model.sh.raw.items():
+            cell = ws.cell(row=r + 1, column=c + 1)
+            if t.startswith("'"):                       # 강제 텍스트
+                cell.value = t[1:]; cell.data_type = "s"
+            elif NUM_RE.fullmatch(t.strip()):           # 숫자
+                f = float(t); cell.value = int(f) if f.is_integer() and abs(f) < 1e15 else f
+            elif is_formula(t):                         # 함수 -> 앞에 '=' 붙여서 실제 엑셀 수식으로
+                cell.value = xl_formula(t)
+            else:
+                cell.value = t
+        for (r, c), st in s.model.sh.style.items():
+            cell = ws.cell(row=r + 1, column=c + 1)
+            if "bg" in st:
+                h = st["bg"].lstrip("#").upper()
+                cell.fill = PatternFill("solid", start_color=h, end_color=h)
+            if "fg" in st:
+                cell.font = Font(color="FF" + st["fg"].lstrip("#").upper())
+        from openpyxl.utils import get_column_letter
+        for c in {k[1] for k in s.model.sh.raw}: ws.column_dimensions[get_column_letter(c + 1)].width = 14
+        try: wb.save(p)
+        except OSError as e: QMessageBox.warning(s, "XcelBox", str(e))
 
     def save(s):
         s.st.setValue("cfg", json.dumps(dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts),
@@ -1323,6 +1615,31 @@ class Main(QMainWindow):
         s.save()
         super().closeEvent(e)
 
+def resource_path(rel):
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base / rel
+
+def install_excepthook():
+    def _hook(exc_type, exc_value, exc_tb):
+        msg = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        try:
+            log_file = get_app_data_dir() / "error.log"
+            with open(log_file, "a", encoding="utf-8") as f:
+                f.write(f"\n[{datetime.datetime.now().isoformat()}]\n{msg}\n")
+        except OSError:
+            pass
+        app = QApplication.instance()
+        if app is not None:
+            QMessageBox.critical(None, "XcelBox", f"{exc_type.__name__}: {exc_value}")
+    sys.excepthook = _hook
+
 if __name__ == "__main__":
-    app = QApplication(sys.argv); app.setStyle("Fusion")
+    app = QApplication(sys.argv)
+    app.setOrganizationName("XcelBox")
+    app.setApplicationName("XcelBox")
+    app.setStyle("Fusion")
+    ico = resource_path("XcelBox ico.ico")
+    if ico.exists():
+        app.setWindowIcon(QIcon(str(ico)))
+    install_excepthook()
     w = Main(); w.show(); sys.exit(app.exec())
