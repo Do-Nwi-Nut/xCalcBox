@@ -6,7 +6,8 @@ from PySide6.QtCore import Qt, QItemSelectionModel, QItemSelection, QAbstractTab
 from PySide6.QtGui import QColor, QAction, QKeySequence, QFont, QBrush, QCursor, QPixmap, QPainter, QIcon
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTableView,
     QLineEdit, QLabel, QComboBox, QPushButton, QDialog, QFormLayout, QFontComboBox, QSpinBox,
-    QColorDialog, QScrollArea, QFileDialog, QAbstractItemView, QListWidget, QInputDialog, QStyledItemDelegate, QMessageBox, QMenu, QSplitter, QToolButton, QTextBrowser, QCheckBox)
+    QColorDialog, QScrollArea, QFileDialog, QAbstractItemView, QListWidget, QInputDialog, QStyledItemDelegate,
+    QMessageBox, QMenu, QSplitter, QToolButton, QTextBrowser, QCheckBox, QTabWidget, QGroupBox, QGridLayout, QCompleter)
 
 # ───────────── 다국어 (ko, ja, en) ─────────────
 LANGS = [("한국어", "ko"), ("日本語", "ja"), ("English", "en")]
@@ -83,6 +84,23 @@ S = {
  "replace_all": ("모두 바꾸기", "すべて置換", "Replace All"),
  "not_found": ("일치하는 항목을 찾지 못했습니다.", "一致する項目が見つかりませんでした。", "No matches found."),
  "replaced_n": ("{n}개 항목을 바꾸었습니다.", "{n}件を置換しました。", "Replaced {n} item(s)."),
+ "tab_general": ("일반", "一般", "General"),
+ "tab_colors": ("색상", "色", "Colors"),
+ "tab_fonts": ("글꼴 / 크기", "フォント / サイズ", "Fonts / Size"),
+ "grp_window": ("창 / 기본", "ウィンドウ / 基本", "Window / Base"),
+ "grp_table": ("표 / 셀", "表 / セル", "Table / Cells"),
+ "grp_controls": ("입력 / 버튼 / 상태바", "入力 / ボタン / ステータスバー", "Inputs / Buttons / Status"),
+ "memo_search": ("메모 검색...", "メモリ検索...", "Search memos..."),
+ "m_save_short": ("+ 저장", "+ 保存", "+ Save"),
+ "tip_memo": ("메모리 사이드바 열기/닫기 (Alt ×2)", "メモリパネル切替 (Alt ×2)", "Toggle Memory Sidebar (Alt ×2)"),
+ "tip_fill": ("선택한 모든 셀에 현재 수식/값 입력", "選択セルすべてに入力", "Fill all selected cells"),
+ "tip_fmt": ("선택한 셀의 표시 형식 변경", "選択セルの表示形式を変更", "Change number format of selected cells"),
+ "tip_bg": ("셀 배경색 적용 (드롭다운으로 색상 선택)", "セル背景色 (ドロップダウンで選択)", "Apply cell background color"),
+ "tip_fg": ("셀 글자색 적용 (ドロップダウンで選択)", "セル文字色 (ドロップダウンで選択)", "Apply cell text color"),
+ "tip_settings": ("테마, 언어, 색상, 글꼴 설정", "テーマ・言語・色・フォント設定", "Theme, language, color & font settings"),
+ "status_hint": ("💡 = 없이 계산 가능  |  Alt×2 메모리  |  F4 절대참조  |  Ctrl+F 찾기",
+                 "💡 = なしで計算可  |  Alt×2 メモリ  |  F4 絶対参照  |  Ctrl+F 検索",
+                 "💡 Auto calc without =  |  Alt×2 Memory  |  F4 Ref  |  Ctrl+F Find"),
 }
 def tr(k): return S[k][[c for _, c in LANGS].index(LANG)]
 
@@ -149,28 +167,59 @@ def get_memo_file():
 
 QSS = """
 QWidget{background:%(window_bg)s;color:%(window_text)s;%(f_ui)s}
-QMenuBar::item:selected,QMenu::item:selected{background:%(select_bg)s;color:%(select_text)s}
-QMenu{border:1px solid %(grid)s}
-QTableView{background:%(cell_bg)s;color:%(cell_text)s;gridline-color:%(grid)s;selection-background-color:%(select_bg)s;selection-color:%(select_text)s;border:1px solid %(grid)s;%(f_cell)s}
+QMenuBar{background:%(window_bg)s;border-bottom:1px solid %(grid)s;padding:2px 4px}
+QMenuBar::item{padding:4px 10px;border-radius:5px}
+QMenuBar::item:selected,QMenu::item:selected{background:%(select_bg)s;color:%(select_text)s;border-radius:4px}
+QMenu{border:1px solid %(grid)s;border-radius:6px;padding:4px}
+QMenu::item{padding:5px 18px 5px 12px}
+QTableView{background:%(cell_bg)s;color:%(cell_text)s;gridline-color:%(grid)s;selection-background-color:%(select_bg)s;selection-color:%(select_text)s;border:1px solid %(grid)s;border-radius:6px;%(f_cell)s}
 QHeaderView{%(f_header)s}
-QHeaderView::section{background:%(header_bg)s;color:%(header_text)s;border:1px solid %(grid)s;padding:2px 6px;%(f_header)s}
+QHeaderView::section{background:%(header_bg)s;color:%(header_text)s;border:1px solid %(grid)s;padding:3px 6px;font-weight:600;%(f_header)s}
 QTableCornerButton::section{background:%(header_bg)s;border:1px solid %(grid)s}
-QLineEdit,QSpinBox,QComboBox,QFontComboBox{background:%(input_bg)s;color:%(input_text)s;border:1px solid %(grid)s;padding:2px 4px}
+QLineEdit,QSpinBox,QComboBox,QFontComboBox{background:%(input_bg)s;color:%(input_text)s;border:1px solid %(grid)s;border-radius:6px;padding:4px 8px}
+QLineEdit:focus,QSpinBox:focus,QComboBox:focus,QFontComboBox:focus{border:1.5px solid %(select_bg)s}
 QLineEdit#formula{%(f_formula)s}
-QComboBox QAbstractItemView{background:%(input_bg)s;color:%(input_text)s;selection-background-color:%(select_bg)s;selection-color:%(select_text)s}
-QPushButton,QToolButton{background:%(button_bg)s;color:%(button_text)s;border:1px solid %(grid)s;padding:4px 12px}
+QLabel#cell_badge{background:%(header_bg)s;color:%(header_text)s;border:1px solid %(grid)s;border-radius:6px;padding:4px 8px;font-weight:bold}
+QComboBox::drop-down{border:none;width:20px}
+QComboBox QAbstractItemView{background:%(input_bg)s;color:%(input_text)s;selection-background-color:%(select_bg)s;selection-color:%(select_text)s;border:1px solid %(grid)s;border-radius:6px}
+QPushButton,QToolButton{background:%(button_bg)s;color:%(button_text)s;border:1px solid %(grid)s;border-radius:6px;padding:5px 12px}
 QPushButton:hover,QToolButton:hover{border-color:%(select_bg)s}
+QPushButton:pressed,QToolButton:pressed{background:%(select_bg)s;color:%(select_text)s}
+QPushButton#primary{background:%(select_bg)s;color:%(select_text)s;border:1px solid %(select_bg)s;font-weight:bold}
+QPushButton#primary:hover{opacity:0.9}
 QPushButton::menu-button,QToolButton::menu-button{border:none;width:16px}
-QLabel#status{background:%(status_bg)s;color:%(status_text)s;padding:4px 8px;%(f_status)s}
-QScrollBar:vertical{background:%(window_bg)s;width:12px}
-QScrollBar:horizontal{background:%(window_bg)s;height:12px}
+QWidget#status_bar{background:%(status_bg)s;border-top:1px solid %(grid)s}
+QLabel#status,QLabel#status_hint{background:%(status_bg)s;color:%(status_text)s;padding:5px 10px;%(f_status)s}
+QScrollBar:vertical{background:%(window_bg)s;width:10px;margin:2px}
+QScrollBar:horizontal{background:%(window_bg)s;height:10px;margin:2px}
 QScrollBar::handle{background:%(grid)s;border-radius:5px;min-height:24px;min-width:24px}
+QScrollBar::handle:hover{background:%(select_bg)s}
 QScrollBar::add-line,QScrollBar::sub-line{width:0;height:0}
 QScrollArea{border:none}
-QListWidget{background:%(cell_bg)s;color:%(cell_text)s;border:1px solid %(grid)s;%(f_cell)s}
-QListWidget::item{padding:4px}
+QListWidget{background:%(cell_bg)s;color:%(cell_text)s;border:1px solid %(grid)s;border-radius:6px;padding:4px;%(f_cell)s}
+QListWidget::item{padding:7px 9px;border-radius:5px;margin-bottom:2px}
 QListWidget::item:selected{background:%(select_bg)s;color:%(select_text)s}
+QTabWidget::pane{border:1px solid %(grid)s;border-radius:6px;padding:6px}
+QTabBar::tab{background:%(button_bg)s;color:%(button_text)s;border:1px solid %(grid)s;border-bottom:none;border-top-left-radius:6px;border-top-right-radius:6px;padding:6px 14px;margin-right:3px}
+QTabBar::tab:selected{background:%(select_bg)s;color:%(select_text)s;font-weight:bold}
+QGroupBox{border:1px solid %(grid)s;border-radius:6px;margin-top:10px;padding-top:10px;font-weight:bold}
+QGroupBox::title{subcontrol-origin:margin;left:10px;padding:0 4px}
+QSplitter::handle{background:%(grid)s;width:2px}
 """
+
+def make_theme_icon(t):
+    bg, _, cell, _, ac, _ = THEMES[t]
+    pm = QPixmap(16, 16)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setBrush(QBrush(QColor(bg)))
+    p.setPen(QColor("#888888"))
+    p.drawRoundedRect(1, 1, 14, 14, 3, 3)
+    p.setBrush(QBrush(QColor(ac)))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawRoundedRect(8, 8, 6, 6, 2, 2)
+    p.end()
+    return QIcon(pm)
 
 def make_color_icon(color_hex):
     pixmap = QPixmap(14, 14)
@@ -1116,42 +1165,84 @@ class Dlg(QDialog):
     def __init__(s, main):
         super().__init__(main); s.m = main; s.body = None
         s.colors = dict(main.colors); s.fonts = {k: list(v) for k, v in main.fonts.items()}
-        s.resize(460, 680); s.lay = QVBoxLayout(s); s.build()
+        s.resize(520, 560); s.lay = QVBoxLayout(s); s.lay.setContentsMargins(12, 12, 12, 12); s.build()
 
     def build(s):
+        cur_tab = s.tabs.currentIndex() if hasattr(s, "tabs") else 0
         if s.body: s.lay.removeWidget(s.body); s.body.deleteLater()
         s.body = QWidget(); s.lay.addWidget(s.body); s.setWindowTitle(tr("settings"))
-        lay = QVBoxLayout(s.body); lay.setContentsMargins(0, 0, 0, 0)
-        
-        io_bar = QHBoxLayout()
-        b_exp = QPushButton(tr("export_cfg")); b_exp.clicked.connect(s.export_cfg)
-        b_imp = QPushButton(tr("import_cfg")); b_imp.clicked.connect(s.import_cfg)
-        io_bar.addWidget(b_exp); io_bar.addWidget(b_imp)
-        lay.addLayout(io_bar)
+        lay = QVBoxLayout(s.body); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(10)
 
-        gen = QFormLayout(); s.theme_cb, s.lang_cb = QComboBox(), QComboBox()
-        for k in THEMES: s.theme_cb.addItem(tr("default") if k == "default" else k, k)
+        s.tabs = QTabWidget()
+
+        # Tab 1: General (Theme, Language, Config Import/Export)
+        t_gen = QWidget(); g_lay = QVBoxLayout(t_gen); g_lay.setContentsMargins(10, 12, 10, 10); g_lay.setSpacing(12)
+        gen_form = QFormLayout(); gen_form.setSpacing(10)
+        s.theme_cb, s.lang_cb = QComboBox(), QComboBox()
+        for k in THEMES:
+            s.theme_cb.addItem(make_theme_icon(k), tr("default") if k == "default" else k, k)
         s.theme_cb.setCurrentIndex(s.theme_cb.findData(s.m.theme))
         for n, c in LANGS: s.lang_cb.addItem(n, c)
         s.lang_cb.setCurrentIndex(s.lang_cb.findData(LANG))
         s.theme_cb.currentIndexChanged.connect(s.on_theme); s.lang_cb.currentIndexChanged.connect(s.on_lang)
-        gen.addRow(tr("theme"), s.theme_cb); gen.addRow(tr("lang"), s.lang_cb); lay.addLayout(gen)
+        gen_form.addRow(tr("theme"), s.theme_cb); gen_form.addRow(tr("lang"), s.lang_cb)
+        g_lay.addLayout(gen_form)
+
+        io_box = QGroupBox(tr("export_cfg") + " / " + tr("import_cfg"))
+        io_bar = QHBoxLayout(io_box)
+        b_exp = QPushButton(tr("export_cfg")); b_exp.clicked.connect(s.export_cfg)
+        b_imp = QPushButton(tr("import_cfg")); b_imp.clicked.connect(s.import_cfg)
+        io_bar.addWidget(b_exp); io_bar.addWidget(b_imp)
+        g_lay.addWidget(io_box)
+        g_lay.addStretch(1)
+        s.tabs.addTab(t_gen, tr("tab_general"))
+
+        # Tab 2: Colors (Grouped)
+        t_col = QWidget(); c_lay = QVBoxLayout(t_col); c_lay.setContentsMargins(4, 4, 4, 4)
         sc = QScrollArea(); sc.setWidgetResizable(True)
-        box = QWidget(); form = QFormLayout(box); sc.setWidget(box); lay.addWidget(sc, 1)
-        form.addRow(QLabel("<b>" + tr("colors") + "</b>")); s.btns = {}
-        for k in COLOR_KEYS:
-            b = QPushButton(); b.clicked.connect(lambda _, k=k: s.pick(k)); s.btns[k] = b
-            s.paint(k); form.addRow(tr("c_" + k), b)
-        form.addRow(QLabel("<b>" + tr("fonts") + "</b>"))
+        col_box = QWidget(); col_v = QVBoxLayout(col_box); col_v.setSpacing(10)
+        s.btns = {}
+        groups = [
+            ("grp_window", ["window_bg", "window_text", "header_bg", "header_text", "grid"]),
+            ("grp_table", ["cell_bg", "cell_text", "select_bg", "select_text"]),
+            ("grp_controls", ["input_bg", "input_text", "button_bg", "button_text", "status_bg", "status_text"]),
+        ]
+        for g_key, keys in groups:
+            gb = QGroupBox(tr(g_key))
+            grid = QGridLayout(gb); grid.setSpacing(8)
+            for idx, k in enumerate(keys):
+                b = QPushButton(); b.clicked.connect(lambda _, k=k: s.pick(k)); s.btns[k] = b
+                s.paint(k)
+                lbl = QLabel(tr("c_" + k))
+                r, col_pos = divmod(idx, 2)
+                cell_lay = QHBoxLayout(); cell_lay.addWidget(lbl, 1); cell_lay.addWidget(b)
+                w_cell = QWidget(); w_cell.setLayout(cell_lay)
+                grid.addWidget(w_cell, r, col_pos)
+            col_v.addWidget(gb)
+        col_v.addStretch(1)
+        sc.setWidget(col_box); c_lay.addWidget(sc)
+        s.tabs.addTab(t_col, tr("tab_colors"))
+
+        # Tab 3: Fonts
+        t_fnt = QWidget(); f_lay = QVBoxLayout(t_fnt); f_lay.setContentsMargins(10, 12, 10, 10)
+        f_form = QFormLayout(); f_form.setSpacing(10)
         for k in FONT_KEYS:
             fc = QFontComboBox(); fc.setCurrentFont(QFont(s.fonts[k][0]) if s.fonts[k][0] else QFont("맑은 고딕"))
             sp = QSpinBox(); sp.setRange(6, 48); sp.setValue(s.fonts[k][1])
             fc.currentFontChanged.connect(lambda f, k=k: s.fonts[k].__setitem__(0, f.family()))
             sp.valueChanged.connect(lambda v, k=k: s.fonts[k].__setitem__(1, v))
-            row = QHBoxLayout(); row.addWidget(fc, 1); row.addWidget(sp); form.addRow(tr("f_" + k), row)
-        bar = QHBoxLayout()
-        for key, fn in (("reset", s.reset), ("apply", s.apply), ("close", s.accept)):
-            b = QPushButton(tr(key)); b.clicked.connect(fn); bar.addWidget(b)
+            row = QHBoxLayout(); row.addWidget(fc, 1); row.addWidget(sp); f_form.addRow(tr("f_" + k), row)
+        f_lay.addLayout(f_form); f_lay.addStretch(1)
+        s.tabs.addTab(t_fnt, tr("tab_fonts"))
+
+        s.tabs.setCurrentIndex(min(cur_tab, s.tabs.count() - 1))
+        lay.addWidget(s.tabs, 1)
+
+        bar = QHBoxLayout(); bar.setSpacing(8)
+        b_rst = QPushButton(tr("reset")); b_rst.clicked.connect(s.reset)
+        b_cls = QPushButton(tr("close")); b_cls.clicked.connect(s.accept)
+        b_app = QPushButton(tr("apply")); b_app.setObjectName("primary"); b_app.clicked.connect(s.apply)
+        bar.addWidget(b_rst); bar.addStretch(1); bar.addWidget(b_cls); bar.addWidget(b_app)
         lay.addLayout(bar)
 
     def export_cfg(s):
@@ -1329,37 +1420,67 @@ class Main(QMainWindow):
         s.fmt_cb = QComboBox()
         s.fmt_cb.currentIndexChanged.connect(s.on_format_combo_changed)
 
+        s.b_memo_toggle = QPushButton(); s.b_memo_toggle.clicked.connect(s.toggle_memo)
         s.b_settings = QPushButton(); s.b_settings.clicked.connect(s.open_settings)
 
-        s.name = QLabel(); s.name.setFixedWidth(60)
+        s.name = QLabel(); s.name.setObjectName("cell_badge"); s.name.setFixedWidth(64)
+        s.name.setAlignment(Qt.AlignmentFlag.AlignCenter)
         s.formula = QLineEdit(); s.formula.setObjectName("formula")
         s.formula.returnPressed.connect(lambda: s.commit(False))
         s.formula.installEventFilter(s)
+        comp = QCompleter(sorted(k for k in F.keys() if k not in ("TRUE", "FALSE")), s.formula)
+        comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        s.formula.setCompleter(comp)
         s.b_fill = QPushButton(); s.b_fill.clicked.connect(lambda: s.commit(True))
         
         fb = QHBoxLayout()
-        for w, st in ((s.name, 0), (s.formula, 1), (s.b_fill, 0), (s.fmt_cb, 0), (s.b_cell_bg, 0), (s.b_cell_fg, 0), (s.b_settings, 0)):
+        fb.setContentsMargins(8, 6, 8, 4)
+        fb.setSpacing(6)
+        for w, st in ((s.name, 0), (s.formula, 1), (s.b_fill, 0), (s.fmt_cb, 0), (s.b_cell_bg, 0), (s.b_cell_fg, 0), (s.b_memo_toggle, 0), (s.b_settings, 0)):
             fb.addWidget(w, st)
 
+        s.status_bar = QWidget(); s.status_bar.setObjectName("status_bar")
+        sb_lay = QHBoxLayout(s.status_bar); sb_lay.setContentsMargins(0, 0, 0, 0); sb_lay.setSpacing(0)
+        s.status_hint = QLabel(); s.status_hint.setObjectName("status_hint")
         s.status = QLabel(); s.status.setObjectName("status")
+        s.status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        sb_lay.addWidget(s.status_hint, 1); sb_lay.addWidget(s.status, 0)
         
         sheet_widget = QWidget()
         v = QVBoxLayout(sheet_widget)
-        v.setContentsMargins(0, 0, 0, 0)
-        v.addLayout(fb); v.addWidget(s.table, 1); v.addWidget(s.status)
+        v.setContentsMargins(6, 0, 6, 0); v.setSpacing(6)
+        v.addLayout(fb); v.addWidget(s.table, 1); v.addWidget(s.status_bar)
 
         s.memo_container = QWidget()
         memo_lay = QVBoxLayout(s.memo_container)
-        memo_lay.setContentsMargins(0, 0, 0, 0)
+        memo_lay.setContentsMargins(8, 8, 8, 8); memo_lay.setSpacing(8)
+
+        memo_hdr = QHBoxLayout(); memo_hdr.setSpacing(6)
+        s.memo_title = QLabel()
+        s.b_memo_save = QPushButton(); s.b_memo_save.setObjectName("primary"); s.b_memo_save.clicked.connect(s.m_save)
+        s.b_memo_close = QPushButton("×"); s.b_memo_close.setFixedWidth(28); s.b_memo_close.clicked.connect(s.toggle_memo)
+        memo_hdr.addWidget(s.memo_title, 1); memo_hdr.addWidget(s.b_memo_save); memo_hdr.addWidget(s.b_memo_close)
+        memo_lay.addLayout(memo_hdr)
+
+        s.memo_search = QLineEdit()
+        s.memo_search.setClearButtonEnabled(True)
+        s.memo_search.textChanged.connect(s.filter_memo_list)
+        memo_lay.addWidget(s.memo_search)
         
         s.mlist = QListWidget()
         s.mlist.currentRowChanged.connect(s.on_memo_selection_changed)
+        s.mlist.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        s.mlist.customContextMenuRequested.connect(s.show_memo_context_menu)
         memo_lay.addWidget(s.mlist, 1)
         
+        memo_grid = QGridLayout(); memo_grid.setSpacing(6)
         s.mbtns = []
-        for key, fn in (("m_save", s.m_save), ("m_over", s.m_over),
-                        ("m_ren", s.m_ren), ("m_del", s.m_del), ("m_clear", s.m_clear)):
-            b = QPushButton(); b.clicked.connect(fn); memo_lay.addWidget(b); s.mbtns.append((b, key))
+        for idx, (key, fn) in enumerate((("m_over", s.m_over), ("m_ren", s.m_ren),
+                                         ("m_del", s.m_del), ("m_clear", s.m_clear))):
+            b = QPushButton(); b.clicked.connect(fn)
+            memo_grid.addWidget(b, idx // 2, idx % 2)
+            s.mbtns.append((b, key))
+        memo_lay.addLayout(memo_grid)
 
         s.splitter = QSplitter(Qt.Orientation.Horizontal)
         s.splitter.addWidget(sheet_widget)
@@ -1522,7 +1643,18 @@ class Main(QMainWindow):
         s.fmt_cb.setCurrentIndex(max(0, idx))
         s.fmt_cb.blockSignals(False)
         
-        s.b_fill.setText(tr("fill")); s.formula.setPlaceholderText(tr("ph")); s.update_status()
+        s.b_fill.setText(tr("fill")); s.b_fill.setToolTip(tr("tip_fill"))
+        s.fmt_cb.setToolTip(tr("tip_fmt"))
+        s.b_cell_bg.setToolTip(tr("tip_bg"))
+        s.b_cell_fg.setToolTip(tr("tip_fg"))
+        s.b_memo_toggle.setText("📋 " + tr("memo")); s.b_memo_toggle.setToolTip(tr("tip_memo"))
+        s.b_settings.setText("⚙ " + tr("settings")); s.b_settings.setToolTip(tr("tip_settings"))
+        s.formula.setPlaceholderText(tr("ph"))
+        s.status_hint.setText(tr("status_hint"))
+        s.memo_title.setText(f"<b>{tr('memo')}</b>")
+        s.b_memo_save.setText(tr("m_save_short"))
+        s.memo_search.setPlaceholderText(tr("memo_search"))
+        s.update_status()
         
         if hasattr(s, "m_view"):
             s.m_view.setTitle(tr("view"))
@@ -1762,6 +1894,31 @@ class Main(QMainWindow):
         s.table.clearSelection()
         s.on_cur()
         s.update_status()
+
+    def filter_memo_list(s, text=""):
+        q = text.strip().lower()
+        for idx in range(s.mlist.count()):
+            item = s.mlist.item(idx)
+            item.setHidden(bool(q) and q not in item.text().lower())
+
+    def show_memo_context_menu(s, pos):
+        item = s.mlist.itemAt(pos)
+        if item:
+            s.mlist.setCurrentItem(item)
+        row = s.mlist.currentRow()
+        menu = QMenu(s)
+        a_save = menu.addAction(tr("m_save"))
+        a_over = menu.addAction(tr("m_over"))
+        a_ren = menu.addAction(tr("m_ren")); a_ren.setEnabled(row > 0)
+        a_del = menu.addAction(tr("m_del")); a_del.setEnabled(row > 0)
+        menu.addSeparator()
+        a_clr = menu.addAction(tr("m_clear")); a_clr.setEnabled(bool(s.memos))
+        act = menu.exec(s.mlist.viewport().mapToGlobal(pos))
+        if act == a_save: s.m_save()
+        elif act == a_over: s.m_over()
+        elif act == a_ren: s.m_ren()
+        elif act == a_del: s.m_del()
+        elif act == a_clr: s.m_clear()
 
     def toggle_memo(s):
         vis = s.memo_container.isVisible()
