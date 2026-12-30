@@ -1822,8 +1822,19 @@ class Main(QMainWindow):
     def commit(s, fill):
         cur = s.table.currentIndex(); sel = s.table.selectedIndexes()
         targets = sel if fill and sel else [cur]
+        txt = s.formula.text()
+        if fill and txt == "":
+            for i in sorted(targets, key=lambda x: (x.row(), x.column())):
+                v = s.model.sh.raw.get((i.row(), i.column()), "")
+                if v != "":
+                    txt = v
+                    s.formula.setText(txt)
+                    break
+            if txt == "":
+                s.table.setFocus()
+                return
         s.table._clear_hl(); s.table._last = None
-        s.model.put({(i.row(), i.column()): s.formula.text() for i in targets if i.isValid()})
+        s.model.put({(i.row(), i.column()): txt for i in targets if i.isValid()})
         s.table.setFocus()
 
     def update_status(s):
