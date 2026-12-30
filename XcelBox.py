@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """PySide6 시트 계산기 (Excel 함수 지원) - pip install PySide6"""
-import sys, re, math, json, csv, statistics, datetime, random, time, traceback
+import sys, re, math, json, csv, statistics, datetime, random, time, traceback, ast, fnmatch
 from pathlib import Path
 from PySide6.QtCore import Qt, QItemSelectionModel, QItemSelection, QAbstractTableModel, QModelIndex, QSettings, QEvent, QTimer, QPoint, QStandardPaths
 from PySide6.QtGui import QColor, QAction, QKeySequence, QFont, QBrush, QCursor, QPixmap, QPainter, QIcon
@@ -64,36 +64,45 @@ S = {
  "help": ("도움말", "ヘルプ", "Help"),
  "help_guide": ("단축키 및 함수 안내", "ショートカット・関数ガイド", "Shortcuts & Functions"),
  "about": ("XcelBox 정보 / 라이선스", "XcelBox について / ライセンス", "About XcelBox / Licenses"),
+ "num_fmt": ("표시 형식", "表示形式", "Number Format"),
+ "fmt_general": ("일반", "標準", "General"),
+ "fmt_comma": ("천 단위 (1,234)", "桁区切り (1,234)", "Thousands (1,234)"),
+ "fmt_dec2": ("소수 2자리 (1,234.50)", "小数2桁 (1,234.50)", "Decimals (1,234.50)"),
+ "fmt_pct0": ("백분율 (12%)", "パーセント (12%)", "Percent (12%)"),
+ "fmt_pct1": ("백분율 소수 (12.3%)", "パーセント (12.3%)", "Percent (12.3%)"),
+ "fmt_krw": ("원화 (₩1,234)", "ウォン (₩1,234)", "KRW (₩1,234)"),
+ "fmt_usd": ("달러 ($1,234.50)", "ドル ($1,234.50)", "USD ($1,234.50)"),
+ "fmt_date": ("날짜 (YYYY-MM-DD)", "日付 (YYYY-MM-DD)", "Date (YYYY-MM-DD)"),
 }
 def tr(k): return S[k][[c for _, c in LANGS].index(LANG)]
 
 # ───────────── 테마 ─────────────
 THEMES = {
  "default": ("#f0f0f0", "#000000", "#ffffff", "#e1e1e1", "#3399ff", "#d0d0d0"),
- "Light": ("#ffffff", "#202124", "#ffffff", "#f1f3f4", "#1a73e8", "#dadce0"),
- "Dark Gray": ("#2b2b2b", "#e0e0e0", "#333333", "#3c3c3c", "#5a7ab5", "#4a4a4a"),
+ "Light": ("#fafafa", "#111111", "#ffffff", "#eaeaea", "#1a73e8", "#cccccc"),
+ "Dark Gray": ("#2b2b2b", "#e6e6e6", "#353535", "#404040", "#78909c", "#505050"),
  "Latte": ("#eff1f5", "#4c4f69", "#e6e9ef", "#ccd0da", "#1e66f5", "#bcc0cc"),
- "Tokyo Night": ("#1a1b26", "#c0caf5", "#16161e", "#24283b", "#7aa2f7", "#292e42"),
- "Frappé": ("#303446", "#c6d0f5", "#292c3c", "#414559", "#8caaee", "#51576d"),
- "Macchiato": ("#24273a", "#cad3f5", "#1e2030", "#363a4f", "#8aadf4", "#494d64"),
- "Pastel Mint": ("#e8f8f1", "#2f4f43", "#f6fffb", "#c8efdf", "#7fd6b4", "#b7e4d2"),
- "Pastel Pink": ("#fff0f5", "#5c3a47", "#fffafc", "#ffd9e6", "#f7a8c4", "#f3c6d6"),
+ "Tokyo Night": ("#13141f", "#a9b1d6", "#10111a", "#1f2335", "#7aa2f7", "#292e42"),
+ "Frappé": ("#3a3e54", "#d5ddf7", "#32364a", "#4a506b", "#ea999c", "#5c6382"),
+ "Macchiato": ("#1e2030", "#cad3f5", "#181926", "#363a4f", "#c6a0f6", "#494d64"),
+ "Pastel Mint": ("#e2f7ee", "#1f4d3a", "#f4fff9", "#bcebd7", "#26a69a", "#9adbc2"),
+ "Pastel Pink": ("#ffeef4", "#5c2b3e", "#fff8fa", "#ffd4e4", "#ec407a", "#f4b8ce"),
  "Retro": ("#2d1b00", "#ffb000", "#1a1000", "#3d2800", "#ff8c00", "#5a3c00"),
  "Cyberpunk": ("#0d0221", "#00f0ff", "#12032e", "#241047", "#ff00a0", "#3a1a6e"),
  "Classic Windows": ("#c0c0c0", "#000000", "#ffffff", "#c0c0c0", "#000080", "#808080"),
- "Sage Green": ("#e9efe6", "#34423a", "#f4f8f1", "#cfdccb", "#87a96b", "#b8c8b2"),
- "Dark Academia": ("#2a211b", "#d9c8a9", "#241c17", "#3a2d24", "#8b5a2b", "#4d3c30"),
- "Japanese Cherry Blossom": ("#fff5f7", "#5a3a44", "#ffffff", "#fde0e8", "#f4a1b8", "#f2cdd6"),
- "Nordic Forest": ("#1f2d27", "#d8e2dc", "#18241f", "#2c4037", "#4f8a6b", "#3b5448"),
- "Mountain Lake": ("#e6f0f3", "#243b4a", "#f5fafb", "#c5dde4", "#3b8ea5", "#b0ccd5"),
- "Ocean": ("#0a2540", "#d6ecff", "#07203a", "#12395f", "#1ca3ec", "#1d4a75"),
- "Blue Sky": ("#e3f2fd", "#0d3c61", "#ffffff", "#bbdefb", "#42a5f5", "#b3d4ef"),
- "Deep Blue": ("#0b1230", "#dbe4ff", "#08102a", "#16224f", "#3d5afe", "#26346e"),
- "Blurple Dark": ("#313338", "#dbdee1", "#2b2d31", "#1e1f22", "#5865f2", "#3f4147"),
- "Sunny Gold": ("#fff8dc", "#222222", "#ffffff", "#ffcb05", "#3b4cca", "#e6c200"),
+ "Sage Green": ("#dde6d5", "#2c3a2b", "#eef3e8", "#c2d1b8", "#558b2f", "#9fb394"),
+ "Dark Academia": ("#2a211b", "#d9c8a9", "#241c17", "#3a2d24", "#c48a47", "#4d3c30"),
+ "Japanese Cherry Blossom": ("#2b1622", "#ffd6e7", "#21101a", "#452135", "#ff5c93", "#63324d"),
+ "Nordic Forest": ("#14241e", "#d4e6dc", "#0f1c17", "#20382e", "#4caf50", "#315244"),
+ "Mountain Lake": ("#dceef5", "#1b3644", "#f0f8fc", "#b5d8e6", "#0288d1", "#8fc0d4"),
+ "Ocean": ("#06283d", "#d8f3ff", "#041c2c", "#0e3e5c", "#00bcd4", "#1b597d"),
+ "Blue Sky": ("#d6ecff", "#0a3254", "#f7fbff", "#a9d6ff", "#1565c0", "#85bfe8"),
+ "Deep Blue": ("#090d26", "#dce2ff", "#06091c", "#141d4d", "#536dfe", "#243173"),
+ "Blurple Dark": ("#2c2f38", "#e3e5e8", "#23262e", "#1b1d24", "#5865f2", "#434754"),
+ "Sunny Gold": ("#fff6cc", "#2b2100", "#fffdf2", "#ffd93d", "#d97706", "#e6be1a"),
  "Ark": ("#10161a", "#c7e6f0", "#0b1013", "#1b2830", "#e07b00", "#2a3b45"),
- "Atom One Dark": ("#282c34", "#abb2bf", "#21252b", "#2c313a", "#61afef", "#3e4451"),
- "Black Mint": ("#0a0a0a", "#c9f5e1", "#000000", "#141414", "#3eb489", "#1f2f28"),
+ "Atom One Dark": ("#282c34", "#abb2bf", "#21252b", "#2c313a", "#e5c07b", "#3e4451"),
+ "Black Mint": ("#050a08", "#c9f5e1", "#000000", "#0f1c17", "#00e676", "#1c382c"),
 }
 COLOR_KEYS = ["window_bg", "window_text", "cell_bg", "cell_text", "grid", "header_bg", "header_text",
               "select_bg", "select_text", "input_bg", "input_text", "button_bg", "button_text", "status_bg", "status_text"]
@@ -312,6 +321,37 @@ def num(x):
     try: return float(x)
     except (TypeError, ValueError): raise Err("#VALUE!")
 
+CELL_FORMATS = [
+    ("", "fmt_general"),
+    ("#,##0", "fmt_comma"),
+    ("#,##0.00", "fmt_dec2"),
+    ("0%", "fmt_pct0"),
+    ("0.0%", "fmt_pct1"),
+    ("₩#,##0", "fmt_krw"),
+    ("$#,##0.00", "fmt_usd"),
+    ("yyyy-mm-dd", "fmt_date"),
+]
+
+def format_display(v, cell_fmt=""):
+    if v is None or isinstance(v, (bool, str, Err)) or not cell_fmt or cell_fmt == "General":
+        return fmt(v)
+    if isnum(v):
+        cf = cell_fmt.lower()
+        if "yyyy" in cf or ("yy" in cf and "mm" in cf):
+            try: return todate(v).strftime("%Y-%m-%d")
+            except Exception: return fmt(v)
+        if "%" in cell_fmt:
+            dec = len(cell_fmt.split(".")[1].rstrip("%")) if "." in cell_fmt else 0
+            return f"{float(v) * 100:,.{dec}f}%"
+        if cell_fmt.startswith(("₩", "$")):
+            sym = cell_fmt[0]
+            dec = len(cell_fmt.split(".")[1]) if "." in cell_fmt else 0
+            return f"{sym}{float(v):,.{dec}f}"
+        if "," in cell_fmt or "." in cell_fmt:
+            dec = len(cell_fmt.split(".")[1]) if "." in cell_fmt else 0
+            return f"{float(v):,.{dec}f}" if "," in cell_fmt else f"{float(v):.{dec}f}"
+    return fmt(v)
+
 def fmt(v):
     if v is None: return ""
     if isinstance(v, bool): return "TRUE" if v else "FALSE"
@@ -325,6 +365,15 @@ def crit(c):
         m = re.match(r"(<=|>=|<>|<|>|=)?(.*)", c); op, v = m.group(1) or "=", m.group(2)
         try: v = float(v)
         except ValueError: pass
+    if isinstance(v, str) and op in ("=", "<>"):
+        pat = v.lower()
+        has_wc = "*" in pat or "?" in pat
+        def t(x):
+            if x is None: return False
+            sx = str(x).lower()
+            matched = fnmatch.fnmatchcase(sx, pat) if has_wc else (sx == pat)
+            return matched if op == "=" else (not matched)
+        return t
     f = {"=": lambda a, b: a == b, "<>": lambda a, b: a != b, "<": lambda a, b: a < b,
          ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b}[op]
     def t(x):
@@ -336,20 +385,59 @@ def ROUND(x, n=0):
     m = 10 ** int(n); x = num(x)
     return math.copysign(math.floor(abs(x) * m + 0.5) / m, x)
 
+def _left(s, n=1):
+    k = int(n)
+    if k < 0: raise Err("#VALUE!")
+    return fmt(s)[:k]
+
+def _right(s, n=1):
+    k = int(n)
+    if k < 0: raise Err("#VALUE!")
+    return fmt(s)[-k:] if k else ""
+
+def _substitute(s, o, n, k=None):
+    src, old, new = fmt(s), fmt(o), fmt(n)
+    if k is None:
+        return src.replace(old, new)
+    idx = int(k)
+    if idx < 1: raise Err("#VALUE!")
+    if not old: return src
+    pos, count = 0, 0
+    while True:
+        found = src.find(old, pos)
+        if found == -1: break
+        count += 1
+        if count == idx:
+            return src[:found] + new + src[found + len(old):]
+        pos = found + len(old)
+    return src
+
+def _rept(s, n):
+    cnt = int(n)
+    if cnt < 0: raise Err("#VALUE!")
+    txt = fmt(s)
+    if len(txt) * cnt > 32767: raise Err("#VALUE!")
+    return txt * cnt
+
+def _power(x, y):
+    bx, ey = num(x), num(y)
+    if abs(ey) > 10000 and abs(bx) > 1: raise Err("#NUM!")
+    return float(bx) ** float(ey)
+
 F = dict(
     SUM=lambda *a: sum(nums(a)), AVERAGE=lambda *a: sum(nums(a)) / len(nums(a)),
     COUNT=lambda *a: len(nums(a)), COUNTA=lambda *a: sum(1 for x in flat(a) if x not in (None, "")),
     MIN=lambda *a: min(nums(a) or [0]), MAX=lambda *a: max(nums(a) or [0]),
     PRODUCT=lambda *a: math.prod(nums(a)), MEDIAN=lambda *a: statistics.median(nums(a)),
     IF=lambda c, a=True, b=False: a if c else b, ROUND=ROUND,
-    ABS=lambda x: abs(num(x)), SQRT=lambda x: math.sqrt(num(x)), POWER=lambda x, y: num(x) ** num(y),
+    ABS=lambda x: abs(num(x)), SQRT=lambda x: math.sqrt(num(x)), POWER=_power,
     MOD=lambda x, y: num(x) % num(y), INT=lambda x: math.floor(num(x)),
     LOG=lambda x, b=10: math.log(num(x), num(b)), LN=lambda x: math.log(num(x)), EXP=lambda x: math.exp(num(x)),
     PI=lambda: math.pi, SIN=lambda x: math.sin(num(x)), COS=lambda x: math.cos(num(x)), TAN=lambda x: math.tan(num(x)),
     AND=lambda *a: all(flat(a)), OR=lambda *a: any(flat(a)), NOT=lambda x: not x,
     CONCAT=lambda *a: "".join(fmt(x) for x in flat(a)), CONCATENATE=lambda *a: "".join(fmt(x) for x in flat(a)),
     LEN=lambda s: len(fmt(s)), UPPER=lambda s: fmt(s).upper(), LOWER=lambda s: fmt(s).lower(),
-    LEFT=lambda s, n=1: fmt(s)[:int(n)], RIGHT=lambda s, n=1: fmt(s)[-int(n):] if int(n) else "",
+    LEFT=_left, RIGHT=_right,
     SUMIF=lambda r, c, s=None: sum(y for x, y in zip(r, s if s is not None else r) if crit(c)(x) and isnum(y)),
     COUNTIF=lambda r, c: sum(1 for x in r if crit(c)(x)),
     TRUE=True, FALSE=False,
@@ -441,7 +529,7 @@ F.update(
     MID=lambda s, i, n: fmt(s)[int(i) - 1:int(i) - 1 + int(n)],
     FIND=lambda t, s, st=1: fmt(s).index(fmt(t), int(st) - 1) + 1,
     SEARCH=lambda t, s, st=1: fmt(s).lower().index(fmt(t).lower(), int(st) - 1) + 1,
-    SUBSTITUTE=lambda s, o, n, k=None: fmt(s).replace(fmt(o), fmt(n)), REPT=lambda s, n: fmt(s) * int(n),
+    SUBSTITUTE=_substitute, REPT=_rept,
     EXACT=lambda a, b: fmt(a) == fmt(b), VALUE=lambda s: num(s), TEXT=TEXT,
     TEXTJOIN=lambda d, ig, *a: fmt(d).join(fmt(x) for x in flat(a) if not (ig and x in (None, ""))),
     VLOOKUP=VLOOKUP, HLOOKUP=HLOOKUP, INDEX=INDEX, MATCH=lambda v, r, t=1: _find(v, list(r), bool(t)) + 1,
@@ -451,29 +539,65 @@ F.update(
     WEEKDAY=lambda x: (todate(x).weekday() + 1) % 7 + 1, DAYS=lambda e, s: num(e) - num(s),
 )
 
-LZ = re.compile(r"\b(IFERROR|ISERROR|IF)\(")
-def lazy(e):
-    out, i = "", 0
-    while True:
-        m = LZ.search(e, i)
-        if not m: return out + e[i:]
-        j, d, q, st, parts = m.end(), 1, None, m.end(), []
-        while j < len(e):
-            ch = e[j]
-            if q:
-                if ch == q: q = None
-            elif ch in "\"'": q = ch
-            elif ch == "(": d += 1
-            elif ch == ")":
-                d -= 1
-                if d == 0: break
-            elif ch == "," and d == 1: parts.append(e[st:j]); st = j + 1
-            j += 1
-        parts.append(e[st:j])
-        a = [lazy(p) for p in parts]
-        a = [a[0]] + [f"lambda:({x})" for x in a[1:]] if m.group(1) == "IF" else [f"lambda:({x})" for x in a]
-        out += e[i:m.start()] + m.group(1) + "(" + ",".join(a) + ")"
-        i = j + 1
+def eval_ast(node, env):
+    if isinstance(node, ast.Expression):
+        return eval_ast(node.body, env)
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.Name):
+        if node.id in env:
+            return env[node.id]
+        raise Err("#NAME?")
+    if isinstance(node, ast.UnaryOp):
+        v = eval_ast(node.operand, env)
+        if isinstance(node.op, ast.UAdd): return +num(v)
+        if isinstance(node.op, ast.USub): return -num(v)
+        raise Err("#SYNTAX?")
+    if isinstance(node, ast.BinOp):
+        l = eval_ast(node.left, env)
+        r = eval_ast(node.right, env)
+        if isinstance(node.op, ast.BitAnd): return fmt(l) + fmt(r)
+        if isinstance(node.op, ast.Add): return num(l) + num(r)
+        if isinstance(node.op, ast.Sub): return num(l) - num(r)
+        if isinstance(node.op, ast.Mult): return num(l) * num(r)
+        if isinstance(node.op, ast.Div): return num(l) / num(r)
+        if isinstance(node.op, ast.Pow): return _power(l, r)
+        raise Err("#SYNTAX?")
+    if isinstance(node, ast.Compare):
+        l = eval_ast(node.left, env)
+        for op, comp in zip(node.ops, node.comparators):
+            r = eval_ast(comp, env)
+            if isinstance(op, ast.Eq): ok = (l == r) if not (isinstance(l, str) and isinstance(r, str)) else (l.lower() == r.lower())
+            elif isinstance(op, ast.NotEq): ok = (l != r) if not (isinstance(l, str) and isinstance(r, str)) else (l.lower() != r.lower())
+            elif isinstance(op, ast.Lt): ok = l < r
+            elif isinstance(op, ast.LtE): ok = l <= r
+            elif isinstance(op, ast.Gt): ok = l > r
+            elif isinstance(op, ast.GtE): ok = l >= r
+            else: raise Err("#SYNTAX?")
+            if not ok: return False
+            l = r
+        return True
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+        fn_name = node.func.id
+        if fn_name == "IF":
+            if not 1 <= len(node.args) <= 3: raise Err("#VALUE!")
+            cond = eval_ast(node.args[0], env)
+            if cond:
+                return eval_ast(node.args[1], env) if len(node.args) >= 2 else True
+            return eval_ast(node.args[2], env) if len(node.args) >= 3 else False
+        if fn_name == "IFERROR":
+            if len(node.args) != 2: raise Err("#VALUE!")
+            try: return eval_ast(node.args[0], env)
+            except Exception: return eval_ast(node.args[1], env)
+        if fn_name == "ISERROR":
+            if len(node.args) != 1: raise Err("#VALUE!")
+            try: eval_ast(node.args[0], env); return False
+            except Exception: return True
+        fn = env.get(fn_name)
+        if not callable(fn): raise Err("#NAME?")
+        args = [eval_ast(a, env) for a in node.args]
+        return fn(*args)
+    raise Err("#SYNTAX?")
 
 def ref(a):
     m = re.fullmatch(r"([A-Z]+)(\d+)", a); c = 0
@@ -546,11 +670,12 @@ class Sheet:
             p = re.sub(r"\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)", r"R('\1\2','\3\4')", p)
             p = re.sub(r"(?<![A-Z0-9_.'])\$?([A-Z]{1,3})\$?(\d+)(?![\w('])", r"C('\1\2')", p)
             p = p.replace("<>", "!=")
-            p = re.sub(r"(?<![<>!=])=(?!=)", "==", p).replace("^", "**")
+            p = re.sub(r"(?<![<>!=])=(?!=)", "==", p).replace("^", "**").replace("%", "*0.01")
             out.append(p)
         expr = "".join(out)
         if "__" in expr: raise Err("#NAME?")
-        r = eval(lazy(expr), dict(F, C=C, R=R, __builtins__={}))
+        tree = ast.parse(expr, mode="eval")
+        r = eval_ast(tree, dict(F, C=C, R=R))
         if isinstance(r, list): raise Err("#VALUE!")
         if isinstance(r, complex): raise Err("#NUM!")
         return r
@@ -578,7 +703,9 @@ class Model(QAbstractTableModel):
     def data(s, i, role=Qt.ItemDataRole.DisplayRole):
         k = (i.row(), i.column())
         if role == Qt.ItemDataRole.DisplayRole:
-            v = s.sh.value(k); return v.code if isinstance(v, Err) else fmt(v)
+            v = s.sh.value(k)
+            if isinstance(v, Err): return v.code
+            return format_display(v, s.sh.style.get(k, {}).get("fmt", ""))
         if role == Qt.ItemDataRole.EditRole: return s.sh.raw.get(k, "")
         if role == Qt.ItemDataRole.BackgroundRole:
             if s.hl:
@@ -606,12 +733,16 @@ class Model(QAbstractTableModel):
             else: s.sh.raw[k] = str(v)
         s.sh.cache.clear()
         s.dataChanged.emit(s.index(0, 0), s.index(s.ROWS - 1, s.COLS - 1))
-    def set_cell_style(s, keys, bg=None, fg=None):
+    def set_cell_style(s, keys, bg=None, fg=None, fmt_str=None):
         s.push_undo()
         for k in keys:
             if k not in s.sh.style: s.sh.style[k] = {}
             if bg is not None: s.sh.style[k]["bg"] = bg
             if fg is not None: s.sh.style[k]["fg"] = fg
+            if fmt_str is not None:
+                if fmt_str == "": s.sh.style[k].pop("fmt", None)
+                else: s.sh.style[k]["fmt"] = fmt_str
+                if not s.sh.style[k]: s.sh.style.pop(k, None)
         s.dataChanged.emit(s.index(0, 0), s.index(s.ROWS - 1, s.COLS - 1))
     def reset_cell_style(s, keys):
         s.push_undo()
@@ -664,6 +795,11 @@ class Table(QTableView):
         a_pt = menu.addAction(tr("paste_tr"))
         for a in (a_p, a_pv, a_pt): a.setEnabled(can)
         menu.addSeparator()
+        fmt_menu = menu.addMenu(tr("num_fmt"))
+        fmt_actions = {}
+        for f_code, f_key in CELL_FORMATS:
+            fmt_actions[fmt_menu.addAction(tr(f_key))] = f_code
+        menu.addSeparator()
         a_bg = menu.addAction(tr("cell_bg_btn"))
         a_fg = menu.addAction(tr("cell_fg_btn"))
         a_rst = menu.addAction(tr("cell_color_reset"))
@@ -674,6 +810,9 @@ class Table(QTableView):
         if action == a_pv: s.paste("values"); return
         if action == a_pt: s.paste("transpose"); return
         main_win = s.window()
+        if action in fmt_actions and hasattr(main_win, "apply_cell_format"):
+            main_win.apply_cell_format(fmt_actions[action])
+            return
         if action == a_bg and hasattr(main_win, "change_cell_bg"): main_win.change_cell_bg()
         elif action == a_fg and hasattr(main_win, "change_cell_fg"): main_win.change_cell_fg()
         elif action == a_rst and hasattr(main_win, "reset_cell_color"): main_win.reset_cell_color()
@@ -1096,6 +1235,9 @@ class Main(QMainWindow):
         s.b_cell_fg.setMenu(s.create_color_menu(False))
         s.b_cell_fg.clicked.connect(s.apply_last_cell_fg)
 
+        s.fmt_cb = QComboBox()
+        s.fmt_cb.currentIndexChanged.connect(s.on_format_combo_changed)
+
         s.b_settings = QPushButton(); s.b_settings.clicked.connect(s.open_settings)
 
         s.name = QLabel(); s.name.setFixedWidth(60)
@@ -1105,7 +1247,7 @@ class Main(QMainWindow):
         s.b_fill = QPushButton(); s.b_fill.clicked.connect(lambda: s.commit(True))
         
         fb = QHBoxLayout()
-        for w, st in ((s.name, 0), (s.formula, 1), (s.b_fill, 0), (s.b_cell_bg, 0), (s.b_cell_fg, 0), (s.b_settings, 0)):
+        for w, st in ((s.name, 0), (s.formula, 1), (s.b_fill, 0), (s.fmt_cb, 0), (s.b_cell_bg, 0), (s.b_cell_fg, 0), (s.b_settings, 0)):
             fb.addWidget(w, st)
 
         s.status = QLabel(); s.status.setObjectName("status")
@@ -1272,6 +1414,15 @@ class Main(QMainWindow):
         s.b_cell_fg.setIcon(make_color_icon(s.last_fg_color))
         s.b_cell_fg.setText(tr("cell_fg_btn"))
         s.b_cell_fg.setMenu(s.create_color_menu(False))
+
+        cur_fmt = s.fmt_cb.currentData() if s.fmt_cb.count() else ""
+        s.fmt_cb.blockSignals(True)
+        s.fmt_cb.clear()
+        for f_code, f_key in CELL_FORMATS:
+            s.fmt_cb.addItem(tr(f_key), f_code)
+        idx = s.fmt_cb.findData(cur_fmt or "")
+        s.fmt_cb.setCurrentIndex(max(0, idx))
+        s.fmt_cb.blockSignals(False)
         
         s.b_fill.setText(tr("fill")); s.formula.setPlaceholderText(tr("ph")); s.update_status()
         
@@ -1285,22 +1436,86 @@ class Main(QMainWindow):
         for b, k in s.mbtns: b.setText(tr(k))
         s.refresh_memo_list_titles()
 
+    def on_format_combo_changed(s, idx):
+        if idx < 0: return
+        s.apply_cell_format(s.fmt_cb.itemData(idx) or "")
+
+    def apply_cell_format(s, fmt_str):
+        idx = s.table.selectedIndexes()
+        if not idx:
+            cur = s.table.currentIndex()
+            if not cur.isValid(): return
+            idx = [cur]
+        keys = [(i.row(), i.column()) for i in idx]
+        s.model.set_cell_style(keys, fmt_str=fmt_str)
+        s.fmt_cb.blockSignals(True)
+        f_idx = s.fmt_cb.findData(fmt_str)
+        if f_idx >= 0: s.fmt_cb.setCurrentIndex(f_idx)
+        s.fmt_cb.blockSignals(False)
+
     def open_settings(s): Dlg(s).exec()
     def open_guide(s):
-        dlg = QDialog(s); dlg.setWindowTitle(tr("help_guide")); dlg.resize(520, 480)
+        dlg = QDialog(s); dlg.setWindowTitle(tr("help_guide")); dlg.resize(560, 520)
         lay = QVBoxLayout(dlg)
         tb = QTextBrowser(); tb.setReadOnly(True)
         funcs = ", ".join(sorted(k for k in F.keys() if k not in ("TRUE", "FALSE")))
+        if LANG == "ko":
+            guide_html = (
+                "<h4>1. 기본 계산 (= 없이도 자동 계산)</h4>"
+                "<ul>"
+                "<li><b>사칙연산 / 셀 참조</b>: <code>1+2</code>, <code>A1*10</code>, <code>(10+20)/3</code> 처럼 <code>=</code> 없이 바로 계산됩니다.</li>"
+                "<li><b>함수 호출</b>: <code>SUM(A1:A5)</code>, <code>100+MAX(B1:B3)</code> 처럼 함수명만 써도 계산됩니다.</li>"
+                "<li><b>문자열로 유지</b>: 앞에 작은따옴표(<code>'</code>)를 붙이세요. (예: <code>'2026-01-01</code>, <code>'1+2</code> — <code>'</code> 없이 <code>2026-01-01</code>만 입력하면 뺄셈으로 계산됩니다.)</li>"
+                "<li><b>문자열 연결 / 백분율</b>: <code>\"합계: \" &amp; SUM(A1:A3)</code>, <code>10%</code> 지원</li>"
+                "</ul>"
+                "<h4>2. 단축키 및 편의 기능</h4>"
+                "<ul>"
+                "<li><b>Alt × 2</b>: 메모리 패널 열기/닫기</li>"
+                "<li><b>F4</b> (수식 편집 중): <code>$A$1</code> ↔ <code>A$1</code> ↔ <code>$A1</code> ↔ <code>A1</code> 전환</li>"
+                "<li><b>표시 형식</b>: 상단 콤보박스 또는 우클릭 메뉴에서 천 단위, 소수점, 백분율(%), 원화(₩), 달러($), 날짜 형식 지정 (.xlsx 내보내기 반영)</li>"
+                "<li><b>채우기 핸들</b>: 선택 영역 우측 하단 모서리를 드래그해 연속 숫자/수식 자동 채우기</li>"
+                "<li><b>Ctrl+C / Ctrl+X / Ctrl+V</b>: 복사(외부는 계산값, 내부는 수식 상대참조 이동) / 잘라내기 / 붙여넣기</li>"
+                "<li><b>Ctrl+Z / Ctrl+Y</b>: 실행 취소 / 다시 실행 (최대 100단계)</li>"
+                "</ul>"
+            )
+        elif LANG == "ja":
+            guide_html = (
+                "<h4>1. 基本計算 (= なしでも自動計算)</h4>"
+                "<ul>"
+                "<li><b>四則演算 / セル参照</b>: <code>1+2</code>, <code>A1*10</code> のように <code>=</code> なしで計算されます。</li>"
+                "<li><b>関数呼び出し</b>: <code>SUM(A1:A5)</code> のように関数名だけでも計算されます。</li>"
+                "<li><b>文字列として保持</b>: 先頭に <code>'</code> を付けてください（例: <code>'2026-01-01</code>、<code>'1+2</code>）。</li>"
+                "<li><b>文字列結合 / パーセント</b>: <code>\"合計: \" &amp; SUM(A1:A3)</code>、<code>10%</code> に対応</li>"
+                "</ul>"
+                "<h4>2. ショートカット・機能</h4>"
+                "<ul>"
+                "<li><b>Alt × 2</b>: メモリパネル表示切替</li>"
+                "<li><b>F4</b> (編集中): <code>$A$1</code> / <code>A$1</code> / <code>$A1</code> / <code>A1</code> 切替</li>"
+                "<li><b>表示形式</b>: ツールバーまたは右クリックメニューから桁区切り・%・通貨・日付を設定可能</li>"
+                "<li><b>Ctrl+Z / Ctrl+Y</b>: 元に戻す / やり直し（最大100段階）</li>"
+                "</ul>"
+            )
+        else:
+            guide_html = (
+                "<h4>1. Auto Calculation (No leading = required)</h4>"
+                "<ul>"
+                "<li><b>Expressions &amp; Refs</b>: <code>1+2</code>, <code>A1*10</code>, <code>(10+20)/3</code> evaluate automatically without <code>=</code>.</li>"
+                "<li><b>Functions</b>: <code>SUM(A1:A5)</code> or <code>100+MAX(B1:B3)</code> work directly.</li>"
+                "<li><b>Force Plain Text</b>: Prefix with <code>'</code> (e.g. <code>'2026-01-01</code>, <code>'1+2</code>; otherwise <code>2026-01-01</code> evaluates as subtraction).</li>"
+                "<li><b>Concat &amp; Percent</b>: Supports <code>\"Total: \" &amp; SUM(A1:A3)</code> and <code>10%</code>.</li>"
+                "</ul>"
+                "<h4>2. Shortcuts &amp; Formatting</h4>"
+                "<ul>"
+                "<li><b>Alt × 2</b>: Toggle Memory Panel</li>"
+                "<li><b>F4</b> (editing): Cycle <code>$A$1</code> / <code>A$1</code> / <code>$A1</code> / <code>A1</code></li>"
+                "<li><b>Number Format</b>: Toolbar dropdown or right-click menu for Thousands, Percent, Currency, Date (exported to .xlsx)</li>"
+                "<li><b>Drag bottom-right corner</b>: Auto-fill sequences or shifted formulas</li>"
+                "<li><b>Ctrl+Z / Ctrl+Y</b>: Undo / Redo (up to 100 steps)</li>"
+                "</ul>"
+            )
         tb.setHtml(
             f"<h3>XcelBox {tr('help_guide')}</h3>"
-            "<ul>"
-            "<li><b>Alt × 2</b>: Toggle Memory Panel</li>"
-            "<li><b>F4</b> (while editing): Toggle $A$1 / A$1 / $A1 / A1</li>"
-            "<li><b>Ctrl+C / Ctrl+X / Ctrl+V</b>: Copy / Cut / Paste (with relative ref shift)</li>"
-            "<li><b>Ctrl+Z / Ctrl+Y</b>: Undo / Redo (up to 100 steps)</li>"
-            "<li><b>Drag bottom-right handle</b>: Auto-fill sequence or shifted formulas</li>"
-            "<li><b>Auto formula</b>: Works with or without leading <code>=</code> (e.g. <code>SUM(A1:A5)</code>)</li>"
-            "</ul>"
+            f"{guide_html}"
             f"<h4>Supported Functions ({len(F) - 2})</h4>"
             f"<p style='line-height:1.5'>{funcs}</p>"
         )
@@ -1334,8 +1549,14 @@ class Main(QMainWindow):
         s.table._clear_hl()
         i = s.table.currentIndex()
         if i.isValid():
-            s.name.setText(f"{col_name(i.column())}{i.row() + 1}")
-            s.formula.setText(s.model.sh.raw.get((i.row(), i.column()), ""))
+            k = (i.row(), i.column())
+            s.name.setText(f"{col_name(k[1])}{k[0] + 1}")
+            s.formula.setText(s.model.sh.raw.get(k, ""))
+            cell_fmt = s.model.sh.style.get(k, {}).get("fmt", "")
+            s.fmt_cb.blockSignals(True)
+            f_idx = s.fmt_cb.findData(cell_fmt)
+            s.fmt_cb.setCurrentIndex(f_idx if f_idx >= 0 else 0)
+            s.fmt_cb.blockSignals(False)
 
     def commit(s, fill):
         cur = s.table.currentIndex(); sel = s.table.selectedIndexes()
@@ -1563,6 +1784,9 @@ class Main(QMainWindow):
                         fc = cell.font.color if cell.font else None
                         if fc is not None and fc.type == "rgb" and isinstance(fc.rgb, str) and len(fc.rgb) == 8 \
                                 and fc.rgb[2:] != "000000": st["fg"] = "#" + fc.rgb[2:].lower()
+                        nf = cell.number_format
+                        if isinstance(nf, str) and nf in {c for c, _ in CELL_FORMATS if c}:
+                            st["fmt"] = nf
                     except Exception: pass
                     if st: style[k] = st
             return data, style, cut
@@ -1596,6 +1820,8 @@ class Main(QMainWindow):
                 cell.fill = PatternFill("solid", start_color=h, end_color=h)
             if "fg" in st:
                 cell.font = Font(color="FF" + st["fg"].lstrip("#").upper())
+            if "fmt" in st and st["fmt"]:
+                cell.number_format = st["fmt"]
         from openpyxl.utils import get_column_letter
         for c in {k[1] for k in s.model.sh.raw}: ws.column_dimensions[get_column_letter(c + 1)].width = 14
         try: wb.save(p)
