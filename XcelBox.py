@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QAction, QKeySequence, QFont, QBrush, QCursor,
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTableView,
     QLineEdit, QLabel, QComboBox, QPushButton, QDialog, QFormLayout, QFontComboBox, QSpinBox,
     QColorDialog, QScrollArea, QFileDialog, QAbstractItemView, QListWidget, QInputDialog, QStyledItemDelegate,
-    QMessageBox, QMenu, QSplitter, QToolButton, QTextBrowser, QCheckBox, QTabWidget, QGroupBox, QGridLayout, QCompleter)
+    QMessageBox, QMenu, QSplitter, QToolButton, QTextBrowser, QCheckBox, QTabWidget, QGroupBox, QGridLayout, QCompleter, QKeySequenceEdit)
 
 # ───────────── 다국어 (ko, ja, en) ─────────────
 LANGS = [("한국어", "ko"), ("日本語", "ja"), ("English", "en")]
@@ -105,6 +105,19 @@ S = {
  "status_hint": ("💡 = 없이 계산 가능  |  Alt×2 메모리  |  F4 절대참조  |  Ctrl+F 찾기",
                  "💡 = なしで計算可  |  Alt×2 メモリ  |  F4 絶対参照  |  Ctrl+F 検索",
                  "💡 Auto calc without =  |  Alt×2 Memory  |  F4 Ref  |  Ctrl+F Find"),
+ "tab_shortcuts": ("단축키", "ショートカット", "Shortcuts"),
+ "sc_new": ("새로 만들기", "新規作成", "New Sheet"),
+ "sc_open": ("열기 (xlsx / CSV)", "開く (xlsx / CSV)", "Open File"),
+ "sc_save": ("엑셀로 내보내기", "Excelにエクスポート", "Export to Excel"),
+ "sc_save_csv": ("CSV로 내보내기", "CSVにエクスポート", "Export to CSV"),
+ "sc_quit": ("종료", "終了", "Quit"),
+ "sc_find": ("찾기", "検索", "Find"),
+ "sc_replace": ("바꾸기", "置換", "Replace"),
+ "sc_memo_toggle": ("메모리 열기/접기", "メモリ切替", "Toggle Memory"),
+ "sc_settings": ("설정 열기", "設定を開く", "Open Settings"),
+ "sc_guide": ("단축키 및 함수 안내", "ショートカット・関数ガイド", "Shortcuts & Functions"),
+ "sc_clear": ("지우기", "クリア", "Clear"),
+ "saved_msg": ("저장 완료: {name}", "保存完了: {name}", "Saved: {name}"),
 }
 def tr(k): return S[k][[c for _, c in LANGS].index(LANG)]
 
@@ -140,6 +153,12 @@ COLOR_KEYS = ["window_bg", "window_text", "cell_bg", "cell_text", "grid", "heade
               "select_bg", "select_text", "input_bg", "input_text", "button_bg", "button_text", "status_bg", "status_text"]
 FONT_KEYS = ["ui", "cell", "header", "formula", "status"]
 DEF_FONTS = {"ui": ["맑은 고딕", 10], "cell": ["맑은 고딕", 11], "header": ["맑은 고딕", 10], "formula": ["맑은 고딕", 11], "status": ["맑은 고딕", 10]}
+DEF_SHORTCUTS = {
+    "new": "Ctrl+N", "open": "Ctrl+O", "save": "Ctrl+S", "save_csv": "Ctrl+Shift+S",
+    "quit": "Ctrl+Q", "find": "Ctrl+F", "replace": "Ctrl+H",
+    "memo_toggle": "Ctrl+M", "settings": "Ctrl+,", "guide": "F1",
+}
+SHORTCUT_KEYS = list(DEF_SHORTCUTS.keys())
 
 def contrast(c):
     q = QColor(c)
@@ -811,7 +830,11 @@ class Model(QAbstractTableModel):
     def reset_cell_style(s, keys):
         s.push_undo()
         for k in keys:
-            s.sh.style.pop(k, None)
+            if k in s.sh.style:
+                s.sh.style[k].pop("bg", None)
+                s.sh.style[k].pop("fg", None)
+                if not s.sh.style[k]:
+                    s.sh.style.pop(k, None)
         s.dataChanged.emit(s.index(0, 0), s.index(s.ROWS - 1, s.COLS - 1))
     def reset_data(s, d, styles=None):
         s.undo_st.clear(); s.redo_st.clear()
@@ -1169,8 +1192,21 @@ class Table(QTableView):
 class Dlg(QDialog):
     def __init__(s, main):
         super().__init__(main); s.m = main; s.body = None
+        s.orig_theme = main.theme; s.orig_lang = LANG; s._applied = False
+        s.theme = main.theme
         s.colors = dict(main.colors); s.fonts = {k: list(v) for k, v in main.fonts.items()}
-        s.resize(520, 560); s.lay = QVBoxLayout(s); s.lay.setContentsMargins(12, 12, 12, 12); s.build()
+        s.shortcuts = dict(main.shortcuts)
+        s.resize(540, 580); s.lay = QVBoxLayout(s); s.lay.setContentsMargins(12, 12, 12, 12); s.build()
+
+    def reject(s):
+        if not s._applied:
+            if s.m.theme != s.orig_theme:
+                s.m.theme = s.orig_theme
+                s.m.colors = dict(make_colors(s.orig_theme))
+                s.m.apply_style()
+            if LANG != s.orig_lang:
+                s.m.set_lang(s.orig_lang)
+        super().reject()
 
     def build(s):
         cur_tab = s.tabs.currentIndex() if hasattr(s, "tabs") else 0
@@ -1240,18 +1276,34 @@ class Dlg(QDialog):
         f_lay.addLayout(f_form); f_lay.addStretch(1)
         s.tabs.addTab(t_fnt, tr("tab_fonts"))
 
+        # Tab 4: Shortcuts
+        t_sc = QWidget(); sc_lay = QVBoxLayout(t_sc); sc_lay.setContentsMargins(4, 4, 4, 4)
+        sc_scroll = QScrollArea(); sc_scroll.setWidgetResizable(True)
+        sc_box = QWidget(); sc_form = QFormLayout(sc_box); sc_form.setSpacing(8)
+        s.sc_edits = {}
+        for k in SHORTCUT_KEYS:
+            ke = QKeySequenceEdit(QKeySequence(s.shortcuts.get(k, "")))
+            ke.keySequenceChanged.connect(lambda seq, k=k: s.shortcuts.__setitem__(k, seq.toString()))
+            b_clr = QPushButton("×"); b_clr.setFixedWidth(30); b_clr.setToolTip(tr("sc_clear"))
+            b_clr.clicked.connect(lambda _, ke=ke, k=k: (ke.clear(), s.shortcuts.__setitem__(k, "")))
+            row = QHBoxLayout(); row.addWidget(ke, 1); row.addWidget(b_clr)
+            sc_form.addRow(tr("sc_" + k), row)
+            s.sc_edits[k] = ke
+        sc_scroll.setWidget(sc_box); sc_lay.addWidget(sc_scroll)
+        s.tabs.addTab(t_sc, tr("tab_shortcuts"))
+
         s.tabs.setCurrentIndex(min(cur_tab, s.tabs.count() - 1))
         lay.addWidget(s.tabs, 1)
 
         bar = QHBoxLayout(); bar.setSpacing(8)
         b_rst = QPushButton(tr("reset")); b_rst.clicked.connect(s.reset)
-        b_cls = QPushButton(tr("close")); b_cls.clicked.connect(s.accept)
+        b_cls = QPushButton(tr("close")); b_cls.clicked.connect(s.reject)
         b_app = QPushButton(tr("apply")); b_app.setObjectName("primary"); b_app.clicked.connect(s.apply)
         bar.addWidget(b_rst); bar.addStretch(1); bar.addWidget(b_cls); bar.addWidget(b_app)
         lay.addLayout(bar)
 
     def export_cfg(s):
-        cfg = dict(lang=LANG, theme=s.m.theme, colors=s.colors, fonts=s.fonts)
+        cfg = dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts, shortcuts=s.shortcuts)
         p, _ = QFileDialog.getSaveFileName(s, tr("export_cfg"), "xcelbox_config.json", "JSON (*.json)")
         if p:
             Path(p).write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -1265,7 +1317,7 @@ class Dlg(QDialog):
                     raise ValueError("Invalid config format")
                 raw_theme = THEME_ALIASES.get(cfg.get("theme"), cfg.get("theme"))
                 if raw_theme in THEMES:
-                    s.m.theme = raw_theme
+                    s.theme = raw_theme
                 raw_colors = cfg.get("colors")
                 if isinstance(raw_colors, dict):
                     for k in COLOR_KEYS:
@@ -1282,6 +1334,11 @@ class Dlg(QDialog):
                                 s.fonts[k] = [v[0], sz]
                             except (TypeError, ValueError):
                                 pass
+                raw_sc = cfg.get("shortcuts")
+                if isinstance(raw_sc, dict):
+                    for k in SHORTCUT_KEYS:
+                        if isinstance(raw_sc.get(k), str):
+                            s.shortcuts[k] = raw_sc[k]
                 valid_langs = {c for _, c in LANGS}
                 if cfg.get("lang") in valid_langs:
                     global LANG
@@ -1291,10 +1348,13 @@ class Dlg(QDialog):
                 QMessageBox.warning(s, "Error", f"Failed to load settings: {e}")
 
     def on_theme(s, i):
-        s.m.set_theme(s.theme_cb.itemData(i)); s.colors = dict(s.m.colors)
+        s.theme = s.theme_cb.itemData(i)
+        s.colors = make_colors(s.theme)
+        s.m.theme = s.theme; s.m.colors = dict(s.colors); s.m.apply_style()
         for k in COLOR_KEYS: s.paint(k)
     def on_lang(s, i):
-        s.m.set_lang(s.lang_cb.itemData(i)); QTimer.singleShot(0, s.build)
+        global LANG
+        LANG = s.lang_cb.itemData(i); s.m.retr(); QTimer.singleShot(0, s.build)
 
     def paint(s, k):
         c = s.colors[k]; s.btns[k].setText(c)
@@ -1303,13 +1363,16 @@ class Dlg(QDialog):
         c = QColorDialog.getColor(QColor(s.colors[k]), s, tr("c_" + k))
         if c.isValid(): s.colors[k] = c.name(); s.paint(k)
     def reset(s):
-        s.colors = make_colors(s.m.theme)
+        s.colors = make_colors(s.theme)
         s.fonts = {k: list(v) for k, v in DEF_FONTS.items()}
-        for k in COLOR_KEYS: s.paint(k)
+        s.shortcuts = dict(DEF_SHORTCUTS)
         s.build()
     def apply(s):
+        s._applied = True
+        s.m.theme = s.theme
         s.m.colors = dict(s.colors); s.m.fonts = {k: list(v) for k, v in s.fonts.items()}
-        s.m.apply_style(); s.m.save()
+        s.m.shortcuts = dict(s.shortcuts)
+        s.m.apply_shortcuts(); s.m.apply_style(); s.m.retr(); s.m.save()
         s.accept()
 
 class FindReplaceDlg(QDialog):
@@ -1406,6 +1469,8 @@ class Main(QMainWindow):
         s.theme = raw_theme if raw_theme in THEMES else "default"
         s.colors = {**make_colors(s.theme), **cfg.get("colors", {})}
         s.fonts = {**{k: list(v) for k, v in DEF_FONTS.items()}, **cfg.get("fonts", {})}
+        s.shortcuts = {**DEF_SHORTCUTS, **{k: v for k, v in cfg.get("shortcuts", {}).items()
+                                           if k in DEF_SHORTCUTS and isinstance(v, str)}}
 
         s.model = Model(); s.table = Table(); s.table.setModel(s.model)
         s.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -1435,9 +1500,12 @@ class Main(QMainWindow):
         s.formula = QLineEdit(); s.formula.setObjectName("formula")
         s.formula.returnPressed.connect(lambda: s.commit(False))
         s.formula.installEventFilter(s)
-        comp = QCompleter(sorted(k for k in F.keys() if k not in ("TRUE", "FALSE")), s.formula)
-        comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        s.formula.setCompleter(comp)
+        s.comp = QCompleter(sorted(k for k in F.keys() if k not in ("TRUE", "FALSE")), s.formula)
+        s.comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        s.comp.setWidget(s.formula)
+        s.comp.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        s.comp.activated.connect(s.insert_formula_completion)
+        s.formula.textEdited.connect(s.on_formula_edited)
         s.b_fill = QPushButton(); s.b_fill.clicked.connect(lambda: s.commit(True))
         
         # Row 1: Excel-style format toolbar
@@ -1520,19 +1588,18 @@ class Main(QMainWindow):
 
         s.m_file = s.menuBar().addMenu("")
         s.acts = []
-        SK = dict(new=QKeySequence.StandardKey.New, open=QKeySequence.StandardKey.Open, save=QKeySequence.StandardKey.Save, find_replace=QKeySequence.StandardKey.Find)
+        s.sc_map = {}
         for key, fn in (("new", s.new), ("open", s.open_file), ("save", s.save_xlsx), ("save_csv", s.save_csv), ("quit", s.close)):
             a = QAction(s); a.triggered.connect(fn)
-            if key in SK: a.setShortcut(SK[key])
-            s.m_file.addAction(a); s.acts.append((a, key))
+            s.m_file.addAction(a); s.acts.append((a, key)); s.sc_map[key] = a
 
         s.m_view = s.menuBar().addMenu("")
         s.a_memo_toggle = QAction(s)
         s.a_memo_toggle.triggered.connect(s.toggle_memo)
         s.m_view.addAction(s.a_memo_toggle)
-        s.a_find = QAction(s); s.a_find.setShortcut(QKeySequence.StandardKey.Find)
+        s.a_find = QAction(s)
         s.a_find.triggered.connect(lambda: s.open_find_replace(False))
-        s.a_replace = QAction(s); s.a_replace.setShortcut(QKeySequence("Ctrl+H"))
+        s.a_replace = QAction(s)
         s.a_replace.triggered.connect(lambda: s.open_find_replace(True))
         s.m_view.addAction(s.a_find)
         s.m_view.addAction(s.a_replace)
@@ -1545,12 +1612,20 @@ class Main(QMainWindow):
         s.a_settings = s.menuBar().addAction("")
         s.a_settings.triggered.connect(s.open_settings)
 
+        s.sc_map.update(find=s.a_find, replace=s.a_replace, memo_toggle=s.a_memo_toggle,
+                        settings=s.a_settings, guide=s.a_guide)
+        s.apply_shortcuts()
+
         s.table.selectionModel().currentChanged.connect(s.on_cur)
         s.table.selectionModel().selectionChanged.connect(lambda *_: s.update_status())
         s.model.dataChanged.connect(lambda *_: (s.on_cur(), s.update_status(), s.auto_save_memo()))
         s.table.formula_bar = s.formula
         s._alt_clean = False; s._alt_t = 0.0
         
+        memo_vis = s.st.value("memo_visible", True)
+        if isinstance(memo_vis, str): memo_vis = memo_vis.lower() != "false"
+        s.memo_container.setVisible(bool(memo_vis))
+
         s.load_memo_data()
         s.apply_style()
         s.retr()
@@ -1590,19 +1665,23 @@ class Main(QMainWindow):
         action_reset.triggered.connect(s.reset_cell_color)
         return menu
 
+    def update_color_buttons(s):
+        s.b_cell_bg.setIcon(make_color_icon(s.last_bg_color))
+        s.b_cell_bg.setToolTip(tr("tip_bg").format(c=s.last_bg_color))
+        s.b_cell_fg.setIcon(make_color_icon(s.last_fg_color))
+        s.b_cell_fg.setToolTip(tr("tip_fg").format(c=s.last_fg_color))
+
     def apply_last_cell_bg(s):
         idx = s.table.selectedIndexes()
         if not idx: return
         keys = [(i.row(), i.column()) for i in idx]
         s.model.set_cell_style(keys, bg=s.last_bg_color)
-        s.retr()
 
     def apply_last_cell_fg(s):
         idx = s.table.selectedIndexes()
         if not idx: return
         keys = [(i.row(), i.column()) for i in idx]
         s.model.set_cell_style(keys, fg=s.last_fg_color)
-        s.retr()
 
     def pick_new_color_bg(s):
         idx = s.table.selectedIndexes()
@@ -1612,7 +1691,7 @@ class Main(QMainWindow):
             if idx:
                 keys = [(i.row(), i.column()) for i in idx]
                 s.model.set_cell_style(keys, bg=s.last_bg_color)
-            s.retr()
+            s.update_color_buttons()
 
     def pick_new_color_fg(s):
         idx = s.table.selectedIndexes()
@@ -1622,14 +1701,13 @@ class Main(QMainWindow):
             if idx:
                 keys = [(i.row(), i.column()) for i in idx]
                 s.model.set_cell_style(keys, fg=s.last_fg_color)
-            s.retr()
+            s.update_color_buttons()
 
     def reset_cell_color(s):
         idx = s.table.selectedIndexes()
         if not idx: return
         keys = [(i.row(), i.column()) for i in idx]
         s.model.reset_cell_style(keys)
-        s.retr()
 
     def apply_style(s):
         def fc(k):
@@ -1709,14 +1787,52 @@ class Main(QMainWindow):
         if f_idx >= 0: s.fmt_cb.setCurrentIndex(f_idx)
         s.fmt_cb.blockSignals(False)
 
+    def apply_shortcuts(s):
+        for k, act in s.sc_map.items():
+            seq = s.shortcuts.get(k, "")
+            act.setShortcut(QKeySequence(seq) if seq else QKeySequence())
+
+    def on_formula_edited(s, text):
+        pos = s.formula.cursorPosition()
+        head = text[:pos]
+        if head.startswith("'"):
+            if s.comp.popup().isVisible(): s.comp.popup().hide()
+            return
+        m = re.search(r"([A-Za-z]+)$", head)
+        if m and len(m.group(1)) >= 2:
+            s.comp.setCompletionPrefix(m.group(1).upper())
+            if s.comp.completionCount() > 0:
+                s.comp.complete()
+                return
+        if s.comp.popup().isVisible():
+            s.comp.popup().hide()
+
+    def insert_formula_completion(s, fn_name):
+        text = s.formula.text()
+        pos = s.formula.cursorPosition()
+        head = text[:pos]
+        m = re.search(r"([A-Za-z]+)$", head)
+        start = m.start(1) if m else pos
+        new_text = text[:start] + fn_name + "(" + text[pos:]
+        s.formula.setText(new_text)
+        s.formula.setCursorPosition(start + len(fn_name) + 1)
+
+    def show_saved_status(s, filename):
+        s.status_hint.setText(tr("saved_msg").format(name=filename))
+        QTimer.singleShot(3000, lambda: s.status_hint.setText(tr("status_hint")))
+
     def open_find_replace(s, show_replace=False):
         if not hasattr(s, "_find_dlg") or s._find_dlg is None:
             s._find_dlg = FindReplaceDlg(s, show_replace)
         s._find_dlg.show()
         s._find_dlg.raise_()
         s._find_dlg.activateWindow()
-        s._find_dlg.find_ed.setFocus()
-        s._find_dlg.find_ed.selectAll()
+        if show_replace and s._find_dlg.find_ed.text():
+            s._find_dlg.rep_ed.setFocus()
+            s._find_dlg.rep_ed.selectAll()
+        else:
+            s._find_dlg.find_ed.setFocus()
+            s._find_dlg.find_ed.selectAll()
 
     def open_settings(s): Dlg(s).exec()
     def open_guide(s):
@@ -1741,6 +1857,10 @@ class Main(QMainWindow):
                 "<li><b>채우기 핸들</b>: 선택 영역 우측 하단 모서리를 드래그해 연속 숫자/수식 자동 채우기</li>"
                 "<li><b>Ctrl+C / Ctrl+X / Ctrl+V</b>: 복사(외부는 계산값, 내부는 수식 상대참조 이동) / 잘라내기 / 붙여넣기</li>"
                 "<li><b>Ctrl+Z / Ctrl+Y</b>: 실행 취소 / 다시 실행 (최대 100단계)</li>"
+                "<li><b>Ctrl+F / Ctrl+H</b>: 찾기 / 바꾸기</li>"
+                "<li><b>드래그 앤 드롭 / 내보내기</b>: .xlsx, .csv 파일 끌어다 놓기 열기, Excel/CSV 내보내기</li>"
+                "<li><b>열 헤더 더블클릭</b>: 열 너비 자동 맞춤</li>"
+                "<li><b>단축키 커스터마이징</b>: 상단 [설정] → [단축키] 탭에서 자유롭게 변경</li>"
                 "</ul>"
             )
         elif LANG == "ja":
@@ -1757,6 +1877,10 @@ class Main(QMainWindow):
                 "<li><b>Alt × 2</b>: メモリパネル表示切替</li>"
                 "<li><b>F4</b> (編集中): <code>$A$1</code> / <code>A$1</code> / <code>$A1</code> / <code>A1</code> 切替</li>"
                 "<li><b>表示形式</b>: ツールバーまたは右クリックメニューから桁区切り・%・通貨・日付を設定可能</li>"
+                "<li><b>Ctrl+F / Ctrl+H</b>: 検索 / 置換</li>"
+                "<li><b>ドラッグ＆ドロップ / CSV出力</b>: .xlsx/.csv ドロップで開く、Excel/CSV エクスポート</li>"
+                "<li><b>列ヘッダーダブルクリック</b>: 列幅の自動調整</li>"
+                "<li><b>ショートカット設定</b>: [設定] → [ショートカット] タブで変更可能</li>"
                 "<li><b>Ctrl+Z / Ctrl+Y</b>: 元に戻す / やり直し（最大100段階）</li>"
                 "</ul>"
             )
@@ -1774,6 +1898,10 @@ class Main(QMainWindow):
                 "<li><b>Alt × 2</b>: Toggle Memory Panel</li>"
                 "<li><b>F4</b> (editing): Cycle <code>$A$1</code> / <code>A$1</code> / <code>$A1</code> / <code>A1</code></li>"
                 "<li><b>Number Format</b>: Toolbar dropdown or right-click menu for Thousands, Percent, Currency, Date (exported to .xlsx)</li>"
+                "<li><b>Ctrl+F / Ctrl+H</b>: Find / Replace</li>"
+                "<li><b>Drag &amp; Drop / Export</b>: Drop .xlsx/.csv files to open, export to .xlsx or .csv</li>"
+                "<li><b>Double-click column header</b>: Auto-fit column width</li>"
+                "<li><b>Custom Shortcuts</b>: Customize in [Settings] → [Shortcuts] tab</li>"
                 "<li><b>Drag bottom-right corner</b>: Auto-fill sequences or shifted formulas</li>"
                 "<li><b>Ctrl+Z / Ctrl+Y</b>: Undo / Redo (up to 100 steps)</li>"
                 "</ul>"
@@ -1791,10 +1919,19 @@ class Main(QMainWindow):
         dlg = QDialog(s); dlg.setWindowTitle(tr("about")); dlg.resize(460, 340)
         lay = QVBoxLayout(dlg)
         tb = QTextBrowser(); tb.setReadOnly(True)
+        if LANG == "ko":
+            desc = "Excel 호환 수식과 메모리 기능을 갖춘 경량 독립 스프레드시트 계산기입니다."
+            lic_title = "오픈소스 라이선스"
+        elif LANG == "ja":
+            desc = "Excel互換の数式とメモリ機能を備えた軽量・独立型スプレッドシート計算機です。"
+            lic_title = "オープンソースライセンス"
+        else:
+            desc = "Lightweight independent spreadsheet calculator with Excel-compatible formulas."
+            lic_title = "Open-Source Licenses"
         tb.setHtml(
-            "<h3>XcelBox 1.0.0</h3>"
-            "<p>Lightweight independent spreadsheet calculator with Excel-compatible formulas.</p>"
-            "<h4>Open-Source Licenses</h4>"
+            f"<h3>XcelBox 1.0.0</h3>"
+            f"<p>{desc}</p>"
+            f"<h4>{lic_title}</h4>"
             "<ul>"
             "<li><b>PySide6 (Qt for Python)</b> — LGPL v3</li>"
             "<li><b>openpyxl</b> — MIT License</li>"
@@ -1873,6 +2010,8 @@ class Main(QMainWindow):
         s.current_memo_index = sel_idx
         s.mlist.setCurrentRow(sel_idx)
         s.mlist.blockSignals(False)
+        if hasattr(s, "memo_search") and s.memo_search.text():
+            s.filter_memo_list(s.memo_search.text())
         s.persist_memos_to_disk()
 
     def refresh_memo_list_titles(s):
@@ -1885,6 +2024,8 @@ class Main(QMainWindow):
                 m = s.memos[idx - 1]
                 item.setText(f"{m['title']}\n{m['time']}")
         s.mlist.blockSignals(False)
+        if hasattr(s, "memo_search") and s.memo_search.text():
+            s.filter_memo_list(s.memo_search.text())
 
     def persist_memos_to_disk(s):
         try:
@@ -2150,7 +2291,9 @@ class Main(QMainWindow):
                 cell.number_format = st["fmt"]
         from openpyxl.utils import get_column_letter
         for c in {k[1] for k in s.model.sh.raw}: ws.column_dimensions[get_column_letter(c + 1)].width = 14
-        try: wb.save(p)
+        try:
+            wb.save(p)
+            s.show_saved_status(Path(p).name)
         except OSError as e: QMessageBox.warning(s, "XcelBox", str(e))
 
     def save_csv(s):
@@ -2168,11 +2311,12 @@ class Main(QMainWindow):
         try:
             with open(p, "w", newline="", encoding="utf-8-sig") as f:
                 csv.writer(f).writerows(rows)
+            s.show_saved_status(Path(p).name)
         except OSError as e:
             QMessageBox.warning(s, "XcelBox", str(e))
 
     def save(s):
-        s.st.setValue("cfg", json.dumps(dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts),
+        s.st.setValue("cfg", json.dumps(dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts, shortcuts=s.shortcuts),
                                         ensure_ascii=False))
         s.st.setValue("splitter_sizes", s.splitter.sizes())
                                         
@@ -2180,6 +2324,7 @@ class Main(QMainWindow):
         s.auto_save_memo()
         s.st.setValue("geo", s.saveGeometry())
         s.st.setValue("splitter_sizes", s.splitter.sizes())
+        s.st.setValue("memo_visible", not s.memo_container.isHidden())
         cur = s.table.currentIndex()
         if cur.isValid(): s.st.setValue("last_cell", f"{cur.row()},{cur.column()}")
         s.save()
