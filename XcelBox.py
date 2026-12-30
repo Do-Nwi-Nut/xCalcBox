@@ -92,7 +92,9 @@ S = {
  "grp_controls": ("입력 / 버튼 / 상태바", "入力 / ボタン / ステータスバー", "Inputs / Buttons / Status"),
  "memo_search": ("메모 검색...", "メモリ検索...", "Search memos..."),
  "m_save_short": ("+ 저장", "+ 保存", "+ Save"),
- "tip_memo": ("메모리 사이드바 열기/닫기 (Alt ×2)", "メモリパネル切替 (Alt ×2)", "Toggle Memory Sidebar (Alt ×2)"),
+ "memo_open": ("◂ 메모리 열기", "◂ メモリを開く", "◂ Show Memory"),
+ "memo_close": ("메모리 접기 ▸", "メモリを閉じる ▸", "Hide Memory ▸"),
+ "tip_memo": ("메모리 사이드바 열기/접기 (Alt ×2)", "メモリパネル切替 (Alt ×2)", "Toggle Memory Sidebar (Alt ×2)"),
  "tip_fill": ("선택한 모든 셀에 현재 수식/값 입력", "選択セルすべてに入力", "Fill all selected cells"),
  "tip_fmt": ("선택한 셀의 표시 형식 변경", "選択セルの表示形式を変更", "Change number format of selected cells"),
  "tip_bg": ("셀 배경색 적용 (드롭다운으로 색상 선택)", "セル背景色 (ドロップダウンで選択)", "Apply cell background color"),
@@ -172,10 +174,11 @@ QMenuBar::item{padding:4px 10px;border-radius:5px}
 QMenuBar::item:selected,QMenu::item:selected{background:%(select_bg)s;color:%(select_text)s;border-radius:4px}
 QMenu{border:1px solid %(grid)s;border-radius:6px;padding:4px}
 QMenu::item{padding:5px 18px 5px 12px}
-QTableView{background:%(cell_bg)s;color:%(cell_text)s;gridline-color:%(grid)s;selection-background-color:%(select_bg)s;selection-color:%(select_text)s;border:1px solid %(grid)s;border-radius:6px;%(f_cell)s}
+QTableView{background:%(cell_bg)s;color:%(cell_text)s;gridline-color:%(grid)s;selection-background-color:%(select_bg)s;selection-color:%(select_text)s;border:none;border-top:1px solid %(grid)s;%(f_cell)s}
 QHeaderView{%(f_header)s}
-QHeaderView::section{background:%(header_bg)s;color:%(header_text)s;border:1px solid %(grid)s;padding:3px 6px;font-weight:600;%(f_header)s}
-QTableCornerButton::section{background:%(header_bg)s;border:1px solid %(grid)s}
+QHeaderView::section{background:%(header_bg)s;color:%(header_text)s;border:none;border-right:1px solid %(grid)s;border-bottom:1px solid %(grid)s;padding:3px 6px;font-weight:600;%(f_header)s}
+QTableCornerButton::section{background:%(header_bg)s;border:none;border-right:1px solid %(grid)s;border-bottom:1px solid %(grid)s}
+QLabel#fx_label{color:%(header_text)s;font-style:italic;font-weight:bold;padding:0 4px}
 QLineEdit,QSpinBox,QComboBox,QFontComboBox{background:%(input_bg)s;color:%(input_text)s;border:1px solid %(grid)s;border-radius:6px;padding:4px 8px}
 QLineEdit:focus,QSpinBox:focus,QComboBox:focus,QFontComboBox:focus{border:1.5px solid %(select_bg)s}
 QLineEdit#formula{%(f_formula)s}
@@ -1421,10 +1424,10 @@ class Main(QMainWindow):
         s.fmt_cb.currentIndexChanged.connect(s.on_format_combo_changed)
 
         s.b_memo_toggle = QPushButton(); s.b_memo_toggle.clicked.connect(s.toggle_memo)
-        s.b_settings = QPushButton(); s.b_settings.clicked.connect(s.open_settings)
 
         s.name = QLabel(); s.name.setObjectName("cell_badge"); s.name.setFixedWidth(64)
         s.name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        s.fx_lbl = QLabel("fx"); s.fx_lbl.setObjectName("fx_label")
         s.formula = QLineEdit(); s.formula.setObjectName("formula")
         s.formula.returnPressed.connect(lambda: s.commit(False))
         s.formula.installEventFilter(s)
@@ -1433,11 +1436,22 @@ class Main(QMainWindow):
         s.formula.setCompleter(comp)
         s.b_fill = QPushButton(); s.b_fill.clicked.connect(lambda: s.commit(True))
         
+        # Row 1: Excel-style format toolbar
+        tb = QHBoxLayout()
+        tb.setContentsMargins(8, 5, 8, 3)
+        tb.setSpacing(6)
+        for w in (s.fmt_cb, s.b_cell_bg, s.b_cell_fg, s.b_fill):
+            tb.addWidget(w)
+        tb.addStretch(1)
+        tb.addWidget(s.b_memo_toggle)
+
+        # Row 2: Excel-style full-width formula bar
         fb = QHBoxLayout()
-        fb.setContentsMargins(8, 6, 8, 4)
+        fb.setContentsMargins(8, 2, 8, 5)
         fb.setSpacing(6)
-        for w, st in ((s.name, 0), (s.formula, 1), (s.b_fill, 0), (s.fmt_cb, 0), (s.b_cell_bg, 0), (s.b_cell_fg, 0), (s.b_memo_toggle, 0), (s.b_settings, 0)):
-            fb.addWidget(w, st)
+        fb.addWidget(s.name, 0)
+        fb.addWidget(s.fx_lbl, 0)
+        fb.addWidget(s.formula, 1)
 
         s.status_bar = QWidget(); s.status_bar.setObjectName("status_bar")
         sb_lay = QHBoxLayout(s.status_bar); sb_lay.setContentsMargins(0, 0, 0, 0); sb_lay.setSpacing(0)
@@ -1448,8 +1462,8 @@ class Main(QMainWindow):
         
         sheet_widget = QWidget()
         v = QVBoxLayout(sheet_widget)
-        v.setContentsMargins(6, 0, 6, 0); v.setSpacing(6)
-        v.addLayout(fb); v.addWidget(s.table, 1); v.addWidget(s.status_bar)
+        v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v.addLayout(tb); v.addLayout(fb); v.addWidget(s.table, 1); v.addWidget(s.status_bar)
 
         s.memo_container = QWidget()
         memo_lay = QVBoxLayout(s.memo_container)
@@ -1458,7 +1472,7 @@ class Main(QMainWindow):
         memo_hdr = QHBoxLayout(); memo_hdr.setSpacing(6)
         s.memo_title = QLabel()
         s.b_memo_save = QPushButton(); s.b_memo_save.setObjectName("primary"); s.b_memo_save.clicked.connect(s.m_save)
-        s.b_memo_close = QPushButton("×"); s.b_memo_close.setFixedWidth(28); s.b_memo_close.clicked.connect(s.toggle_memo)
+        s.b_memo_close = QPushButton("▸"); s.b_memo_close.setFixedWidth(30); s.b_memo_close.clicked.connect(s.toggle_memo)
         memo_hdr.addWidget(s.memo_title, 1); memo_hdr.addWidget(s.b_memo_save); memo_hdr.addWidget(s.b_memo_close)
         memo_lay.addLayout(memo_hdr)
 
@@ -1523,6 +1537,9 @@ class Main(QMainWindow):
         s.a_guide = QAction(s); s.a_guide.triggered.connect(s.open_guide)
         s.a_about = QAction(s); s.a_about.triggered.connect(s.open_about)
         s.m_help.addAction(s.a_guide); s.m_help.addAction(s.a_about)
+
+        s.a_settings = s.menuBar().addAction("")
+        s.a_settings.triggered.connect(s.open_settings)
 
         s.table.selectionModel().currentChanged.connect(s.on_cur)
         s.table.selectionModel().selectionChanged.connect(lambda *_: s.update_status())
@@ -1624,7 +1641,9 @@ class Main(QMainWindow):
     def retr(s):
         s.setWindowTitle(tr("title")); s.m_file.setTitle(tr("file"))
         for a, k in s.acts: a.setText(tr(k))
-        s.b_settings.setText("⚙ " + tr("settings"))
+        if hasattr(s, "a_settings"):
+            s.a_settings.setText("⚙ " + tr("settings"))
+            s.a_settings.setToolTip(tr("tip_settings"))
         
         s.b_cell_bg.setIcon(make_color_icon(s.last_bg_color))
         s.b_cell_bg.setText(tr("cell_bg_btn"))
@@ -1647,8 +1666,9 @@ class Main(QMainWindow):
         s.fmt_cb.setToolTip(tr("tip_fmt"))
         s.b_cell_bg.setToolTip(tr("tip_bg"))
         s.b_cell_fg.setToolTip(tr("tip_fg"))
-        s.b_memo_toggle.setText("📋 " + tr("memo")); s.b_memo_toggle.setToolTip(tr("tip_memo"))
-        s.b_settings.setText("⚙ " + tr("settings")); s.b_settings.setToolTip(tr("tip_settings"))
+        s.b_memo_toggle.setToolTip(tr("tip_memo"))
+        s.b_memo_close.setToolTip(tr("memo_close"))
+        s.update_memo_toggle_ui()
         s.formula.setPlaceholderText(tr("ph"))
         s.status_hint.setText(tr("status_hint"))
         s.memo_title.setText(f"<b>{tr('memo')}</b>")
@@ -1920,9 +1940,14 @@ class Main(QMainWindow):
         elif act == a_del: s.m_del()
         elif act == a_clr: s.m_clear()
 
+    def update_memo_toggle_ui(s):
+        vis = not s.memo_container.isHidden()
+        s.b_memo_toggle.setText(tr("memo_close") if vis else tr("memo_open"))
+
     def toggle_memo(s):
-        vis = s.memo_container.isVisible()
+        vis = not s.memo_container.isHidden()
         s.memo_container.setVisible(not vis)
+        s.update_memo_toggle_ui()
 
     def eventFilter(s, o, e):
         t = e.type()
