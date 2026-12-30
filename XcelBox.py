@@ -97,8 +97,10 @@ S = {
  "tip_memo": ("메모리 사이드바 열기/접기 (Alt ×2)", "メモリパネル切替 (Alt ×2)", "Toggle Memory Sidebar (Alt ×2)"),
  "tip_fill": ("선택한 모든 셀에 현재 수식/값 입력", "選択セルすべてに入力", "Fill all selected cells"),
  "tip_fmt": ("선택한 셀의 표시 형식 변경", "選択セルの表示形式を変更", "Change number format of selected cells"),
- "tip_bg": ("셀 배경색 적용 (드롭다운으로 색상 선택)", "セル背景色 (ドロップダウンで選択)", "Apply cell background color"),
- "tip_fg": ("셀 글자색 적용 (ドロップダウンで選択)", "セル文字色 (ドロップダウンで選択)", "Apply cell text color"),
+ "tip_bg": ("셀 배경색 ({c}) — 클릭: 바로 적용 / ▾: 다른 색 선택", "セル背景色 ({c}) — クリック: 適用 / ▾: 色を選択", "Cell Background Color ({c}) — Click: Apply / ▾: Pick Color"),
+ "pick_bg": ("배경색 선택...", "背景色を選択...", "Pick Background Color..."),
+ "tip_fg": ("셀 글자색 ({c}) — 클릭: 바로 적용 / ▾: 다른 색 선택", "セル文字色 ({c}) — クリック: 適用 / ▾: 色を選択", "Cell Text Color ({c}) — Click: Apply / ▾: Pick Color"),
+ "pick_fg": ("글자색 선택...", "文字色を選択...", "Pick Text Color..."),
  "tip_settings": ("테마, 언어, 색상, 글꼴 설정", "テーマ・言語・色・フォント設定", "Theme, language, color & font settings"),
  "status_hint": ("💡 = 없이 계산 가능  |  Alt×2 메모리  |  F4 절대참조  |  Ctrl+F 찾기",
                  "💡 = なしで計算可  |  Alt×2 メモリ  |  F4 絶対参照  |  Ctrl+F 検索",
@@ -1411,11 +1413,13 @@ class Main(QMainWindow):
         s.setAcceptDrops(True)
 
         s.b_cell_bg = QToolButton()
+        s.b_cell_bg.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         s.b_cell_bg.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         s.b_cell_bg.setMenu(s.create_color_menu(True))
         s.b_cell_bg.clicked.connect(s.apply_last_cell_bg)
         
         s.b_cell_fg = QToolButton()
+        s.b_cell_fg.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         s.b_cell_fg.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         s.b_cell_fg.setMenu(s.create_color_menu(False))
         s.b_cell_fg.clicked.connect(s.apply_last_cell_fg)
@@ -1579,7 +1583,7 @@ class Main(QMainWindow):
 
     def create_color_menu(s, is_bg):
         menu = QMenu(s)
-        action_pick = menu.addAction(tr("custom"))
+        action_pick = menu.addAction(tr("pick_bg" if is_bg else "pick_fg"))
         action_pick.triggered.connect(s.pick_new_color_bg if is_bg else s.pick_new_color_fg)
         
         action_reset = menu.addAction(tr("cell_color_reset"))
@@ -1664,8 +1668,8 @@ class Main(QMainWindow):
         
         s.b_fill.setText(tr("fill")); s.b_fill.setToolTip(tr("tip_fill"))
         s.fmt_cb.setToolTip(tr("tip_fmt"))
-        s.b_cell_bg.setToolTip(tr("tip_bg"))
-        s.b_cell_fg.setToolTip(tr("tip_fg"))
+        s.b_cell_bg.setToolTip(tr("tip_bg").format(c=s.last_bg_color))
+        s.b_cell_fg.setToolTip(tr("tip_fg").format(c=s.last_fg_color))
         s.b_memo_toggle.setToolTip(tr("tip_memo"))
         s.b_memo_close.setToolTip(tr("memo_close"))
         s.update_memo_toggle_ui()
