@@ -92,8 +92,8 @@ S = {
  "grp_controls": ("입력 / 버튼 / 상태바", "入力 / ボタン / ステータスバー", "Inputs / Buttons / Status"),
  "memo_search": ("메모 검색...", "メモリ検索...", "Search memos..."),
  "m_save_short": ("+ 저장", "+ 保存", "+ Save"),
- "memo_open": ("◂ 메모리 열기", "◂ メモリを開く", "◂ Show Memory"),
- "memo_close": ("메모리 접기 ▸", "メモリを閉じる ▸", "Hide Memory ▸"),
+ "memo_open": ("메모리 열기 ▶", "メモリを開く ▶", "Show Memory ▶"),
+ "memo_close": ("◀ 메모리 접기", "◀ メモリを閉じる", "◀ Hide Memory"),
  "tip_memo": ("메모리 사이드바 열기/접기 (Alt ×2)", "メモリパネル切替 (Alt ×2)", "Toggle Memory Sidebar (Alt ×2)"),
  "tip_fill": ("선택한 모든 셀에 현재 수식/값 입력", "選択セルすべてに入力", "Fill all selected cells"),
  "tip_fmt": ("선택한 셀의 표시 형식 변경", "選択セルの表示形式を変更", "Change number format of selected cells"),
@@ -1472,7 +1472,7 @@ class Main(QMainWindow):
         memo_hdr = QHBoxLayout(); memo_hdr.setSpacing(6)
         s.memo_title = QLabel()
         s.b_memo_save = QPushButton(); s.b_memo_save.setObjectName("primary"); s.b_memo_save.clicked.connect(s.m_save)
-        s.b_memo_close = QPushButton("▸"); s.b_memo_close.setFixedWidth(30); s.b_memo_close.clicked.connect(s.toggle_memo)
+        s.b_memo_close = QPushButton("◀"); s.b_memo_close.setFixedWidth(30); s.b_memo_close.clicked.connect(s.toggle_memo)
         memo_hdr.addWidget(s.memo_title, 1); memo_hdr.addWidget(s.b_memo_save); memo_hdr.addWidget(s.b_memo_close)
         memo_lay.addLayout(memo_hdr)
 
