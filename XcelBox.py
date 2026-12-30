@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QItemSelectionModel, QItemSelection, QAbstractTab
 from PySide6.QtGui import QColor, QAction, QKeySequence, QFont, QBrush, QCursor, QPixmap, QPainter, QIcon
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QTableView,
     QLineEdit, QLabel, QComboBox, QPushButton, QDialog, QFormLayout, QFontComboBox, QSpinBox,
-    QColorDialog, QScrollArea, QFileDialog, QAbstractItemView, QListWidget, QInputDialog, QStyledItemDelegate, QMessageBox, QMenu, QSplitter, QToolButton, QTextBrowser)
+    QColorDialog, QScrollArea, QFileDialog, QAbstractItemView, QListWidget, QInputDialog, QStyledItemDelegate, QMessageBox, QMenu, QSplitter, QToolButton, QTextBrowser, QCheckBox)
 
 # ───────────── 다국어 (ko, ja, en) ─────────────
 LANGS = [("한국어", "ko"), ("日本語", "ja"), ("English", "en")]
@@ -73,6 +73,16 @@ S = {
  "fmt_krw": ("원화 (₩1,234)", "ウォン (₩1,234)", "KRW (₩1,234)"),
  "fmt_usd": ("달러 ($1,234.50)", "ドル ($1,234.50)", "USD ($1,234.50)"),
  "fmt_date": ("날짜 (YYYY-MM-DD)", "日付 (YYYY-MM-DD)", "Date (YYYY-MM-DD)"),
+ "save_csv": ("CSV로 내보내기 (.csv)", "CSVにエクスポート (.csv)", "Export to CSV (.csv)"),
+ "find_replace": ("찾기 / 바꾸기", "検索 / 置換", "Find / Replace"),
+ "find_lbl": ("찾을 내용", "検索する文字列", "Find what"),
+ "replace_lbl": ("바꿀 내용", "置換後の文字列", "Replace with"),
+ "match_case": ("대소문자 구분", "大文字と小文字を区別", "Match case"),
+ "find_next": ("다음 찾기", "次を検索", "Find Next"),
+ "replace_one": ("바꾸기", "置換", "Replace"),
+ "replace_all": ("모두 바꾸기", "すべて置換", "Replace All"),
+ "not_found": ("일치하는 항목을 찾지 못했습니다.", "一致する項目が見つかりませんでした。", "No matches found."),
+ "replaced_n": ("{n}개 항목을 바꾸었습니다.", "{n}件を置換しました。", "Replaced {n} item(s)."),
 }
 def tr(k): return S[k][[c for _, c in LANGS].index(LANG)]
 
@@ -1206,6 +1216,85 @@ class Dlg(QDialog):
         s.m.apply_style(); s.m.save()
         s.accept()
 
+class FindReplaceDlg(QDialog):
+    def __init__(s, main, show_replace=False):
+        super().__init__(main)
+        s.m = main
+        s.setWindowTitle(tr("find_replace"))
+        s.resize(380, 170)
+        lay = QVBoxLayout(s)
+        form = QFormLayout()
+        s.find_ed = QLineEdit()
+        s.rep_ed = QLineEdit()
+        s.case_cb = QCheckBox(tr("match_case"))
+        form.addRow(tr("find_lbl"), s.find_ed)
+        form.addRow(tr("replace_lbl"), s.rep_ed)
+        form.addRow("", s.case_cb)
+        lay.addLayout(form)
+        bar = QHBoxLayout()
+        b_fn = QPushButton(tr("find_next")); b_fn.clicked.connect(s.find_next)
+        b_ro = QPushButton(tr("replace_one")); b_ro.clicked.connect(s.replace_one)
+        b_ra = QPushButton(tr("replace_all")); b_ra.clicked.connect(s.replace_all)
+        b_cl = QPushButton(tr("close")); b_cl.clicked.connect(s.close)
+        for b in (b_fn, b_ro, b_ra, b_cl): bar.addWidget(b)
+        lay.addLayout(bar)
+        s.find_ed.returnPressed.connect(s.find_next)
+        s.find_ed.setFocus()
+
+    def _matches(s, text, query):
+        if not query: return False
+        return (query in text) if s.case_cb.isChecked() else (query.lower() in text.lower())
+
+    def find_next(s):
+        q = s.find_ed.text()
+        if not q: return False
+        cur = s.m.table.currentIndex()
+        start_r = cur.row() if cur.isValid() else 0
+        start_c = (cur.column() + 1) if cur.isValid() else 0
+        total = Model.ROWS * Model.COLS
+        start_pos = start_r * Model.COLS + start_c
+        raw = s.m.model.sh.raw
+        for offset in range(total):
+            pos = (start_pos + offset) % total
+            r, c = divmod(pos, Model.COLS)
+            txt = raw.get((r, c), "")
+            disp = fmt(s.m.model.sh.value((r, c))) if txt else ""
+            if s._matches(txt, q) or s._matches(disp, q):
+                idx = s.m.model.index(r, c)
+                s.m.table.setCurrentIndex(idx)
+                s.m.table.scrollTo(idx)
+                return True
+        QMessageBox.information(s, tr("find_replace"), tr("not_found"))
+        return False
+
+    def _replace_str(s, src, q, rep):
+        if s.case_cb.isChecked():
+            return src.replace(q, rep)
+        return re.sub(re.escape(q), lambda _: rep, src, flags=re.IGNORECASE)
+
+    def replace_one(s):
+        q = s.find_ed.text()
+        if not q: return
+        cur = s.m.table.currentIndex()
+        if cur.isValid():
+            k = (cur.row(), cur.column())
+            txt = s.m.model.sh.raw.get(k, "")
+            if s._matches(txt, q):
+                s.m.model.put({k: s._replace_str(txt, q, s.rep_ed.text())})
+        s.find_next()
+
+    def replace_all(s):
+        q = s.find_ed.text()
+        if not q: return
+        rep = s.rep_ed.text()
+        updates = {}
+        for k, txt in list(s.m.model.sh.raw.items()):
+            if s._matches(txt, q):
+                updates[k] = s._replace_str(txt, q, rep)
+        if updates:
+            s.m.model.put(updates)
+        QMessageBox.information(s, tr("find_replace"), tr("replaced_n").format(n=len(updates)))
+
 class Main(QMainWindow):
     def __init__(s):
         global LANG
@@ -1224,6 +1313,8 @@ class Main(QMainWindow):
 
         s.model = Model(); s.table = Table(); s.table.setModel(s.model)
         s.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        s.table.horizontalHeader().sectionDoubleClicked.connect(s.table.resizeColumnToContents)
+        s.setAcceptDrops(True)
 
         s.b_cell_bg = QToolButton()
         s.b_cell_bg.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
@@ -1290,15 +1381,22 @@ class Main(QMainWindow):
 
         s.m_file = s.menuBar().addMenu("")
         s.acts = []
-        SK = dict(new=QKeySequence.StandardKey.New, open=QKeySequence.StandardKey.Open, save=QKeySequence.StandardKey.Save)
-        for key, fn in (("new", s.new), ("open", s.open_file), ("save", s.save_xlsx), ("quit", s.close)):
+        SK = dict(new=QKeySequence.StandardKey.New, open=QKeySequence.StandardKey.Open, save=QKeySequence.StandardKey.Save, find_replace=QKeySequence.StandardKey.Find)
+        for key, fn in (("new", s.new), ("open", s.open_file), ("save", s.save_xlsx), ("save_csv", s.save_csv), ("quit", s.close)):
             a = QAction(s); a.triggered.connect(fn)
-            if key in SK: a.setShortcut(SK[key]); s.m_file.addAction(a); s.acts.append((a, key))
+            if key in SK: a.setShortcut(SK[key])
+            s.m_file.addAction(a); s.acts.append((a, key))
 
         s.m_view = s.menuBar().addMenu("")
         s.a_memo_toggle = QAction(s)
         s.a_memo_toggle.triggered.connect(s.toggle_memo)
         s.m_view.addAction(s.a_memo_toggle)
+        s.a_find = QAction(s); s.a_find.setShortcut(QKeySequence.StandardKey.Find)
+        s.a_find.triggered.connect(lambda: s.open_find_replace(False))
+        s.a_replace = QAction(s); s.a_replace.setShortcut(QKeySequence("Ctrl+H"))
+        s.a_replace.triggered.connect(lambda: s.open_find_replace(True))
+        s.m_view.addAction(s.a_find)
+        s.m_view.addAction(s.a_replace)
 
         s.m_help = s.menuBar().addMenu("")
         s.a_guide = QAction(s); s.a_guide.triggered.connect(s.open_guide)
@@ -1429,6 +1527,8 @@ class Main(QMainWindow):
         if hasattr(s, "m_view"):
             s.m_view.setTitle(tr("view"))
             s.a_memo_toggle.setText(tr("memo") + "  (Alt ×2)")
+            s.a_find.setText(tr("find_replace") + "  (Ctrl+F)")
+            s.a_replace.setText(tr("replace_one") + "  (Ctrl+H)")
         if hasattr(s, "m_help"):
             s.m_help.setTitle(tr("help"))
             s.a_guide.setText(tr("help_guide"))
@@ -1452,6 +1552,15 @@ class Main(QMainWindow):
         f_idx = s.fmt_cb.findData(fmt_str)
         if f_idx >= 0: s.fmt_cb.setCurrentIndex(f_idx)
         s.fmt_cb.blockSignals(False)
+
+    def open_find_replace(s, show_replace=False):
+        if not hasattr(s, "_find_dlg") or s._find_dlg is None:
+            s._find_dlg = FindReplaceDlg(s, show_replace)
+        s._find_dlg.show()
+        s._find_dlg.raise_()
+        s._find_dlg.activateWindow()
+        s._find_dlg.find_ed.setFocus()
+        s._find_dlg.find_ed.selectAll()
 
     def open_settings(s): Dlg(s).exec()
     def open_guide(s):
@@ -1733,9 +1842,29 @@ class Main(QMainWindow):
         s.table.clearSelection()
         s.auto_save_memo()
     
+    def dragEnterEvent(s, e):
+        if e.mimeData().hasUrls():
+            for u in e.mimeData().urls():
+                if u.isLocalFile() and u.toLocalFile().lower().endswith((".xlsx", ".xlsm", ".csv")):
+                    e.acceptProposedAction()
+                    return
+        e.ignore()
+
+    def dropEvent(s, e):
+        for u in e.mimeData().urls():
+            if u.isLocalFile():
+                p = u.toLocalFile()
+                if p.lower().endswith((".xlsx", ".xlsm", ".csv")):
+                    s.load_file_path(p)
+                    e.acceptProposedAction()
+                    return
+
     def open_file(s):
         p, _ = QFileDialog.getOpenFileName(s, "", "", "Excel / CSV (*.xlsx *.xlsm *.csv);;Excel (*.xlsx *.xlsm);;CSV (*.csv)")
-        if not p: return
+        if p:
+            s.load_file_path(p)
+
+    def load_file_path(s, p):
         try:
             res = s._read_xlsx(p) if p.lower().endswith((".xlsx", ".xlsm")) else s._read_csv(p)
         except ImportError:
@@ -1827,6 +1956,24 @@ class Main(QMainWindow):
         try: wb.save(p)
         except OSError as e: QMessageBox.warning(s, "XcelBox", str(e))
 
+    def save_csv(s):
+        p, _ = QFileDialog.getSaveFileName(s, "", "sheet.csv", "CSV (*.csv)")
+        if not p: return
+        if not p.lower().endswith(".csv"): p += ".csv"
+        raw = s.model.sh.raw
+        if not raw:
+            rows = []
+        else:
+            max_r = max(r for r, _ in raw)
+            max_c = max(c for _, c in raw)
+            rows = [[fmt_full(s.model.sh.value((r, c))) if (r, c) in raw else "" for c in range(max_c + 1)]
+                    for r in range(max_r + 1)]
+        try:
+            with open(p, "w", newline="", encoding="utf-8-sig") as f:
+                csv.writer(f).writerows(rows)
+        except OSError as e:
+            QMessageBox.warning(s, "XcelBox", str(e))
+
     def save(s):
         s.st.setValue("cfg", json.dumps(dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts),
                                         ensure_ascii=False))
@@ -1868,4 +2015,9 @@ if __name__ == "__main__":
     if ico.exists():
         app.setWindowIcon(QIcon(str(ico)))
     install_excepthook()
-    w = Main(); w.show(); sys.exit(app.exec())
+    w = Main()
+    if len(sys.argv) > 1:
+        arg_p = Path(sys.argv[1])
+        if arg_p.is_file() and arg_p.suffix.lower() in (".xlsx", ".xlsm", ".csv"):
+            w.load_file_path(str(arg_p))
+    w.show(); sys.exit(app.exec())
