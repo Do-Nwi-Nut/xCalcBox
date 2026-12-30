@@ -846,7 +846,66 @@ class Model(QAbstractTableModel):
 
 OPS = "=(,+-*/^<>&;:"
 
+def attach_formula_completer(ed):
+    from PySide6.QtCore import QObject
+    comp = QCompleter(sorted(k for k in F.keys() if k not in ("TRUE", "FALSE")), ed)
+    comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+    comp.setWidget(ed)
+    comp.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+
+    def _on_edit(text):
+        pos = ed.cursorPosition()
+        head = text[:pos]
+        if head.startswith("'") or head.count('"') % 2 == 1:
+            if comp.popup().isVisible(): comp.popup().hide()
+            return
+        m = re.search(r"([A-Za-z]+)$", head)
+        if m and (len(m.group(1)) >= 2 or (head.startswith("=") and len(m.group(1)) >= 1)):
+            comp.setCompletionPrefix(m.group(1).upper())
+            if comp.completionCount() > 0:
+                cr = ed.cursorRect()
+                cr.setWidth(max(180, comp.popup().sizeHintForColumn(0) + 28))
+                comp.complete(cr)
+                return
+        if comp.popup().isVisible():
+            comp.popup().hide()
+
+    def _insert(fn_name):
+        text = ed.text()
+        pos = ed.cursorPosition()
+        head = text[:pos]
+        m = re.search(r"([A-Za-z]+)$", head)
+        start = m.start(1) if m else pos
+        ed.setText(text[:start] + fn_name + "(" + text[pos:])
+        ed.setCursorPosition(start + len(fn_name) + 1)
+
+    class _KeyFilter(QObject):
+        def eventFilter(self, obj, ev):
+            if ev.type() == QEvent.Type.KeyPress and comp.popup().isVisible():
+                if ev.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                    idx = comp.popup().currentIndex()
+                    fn = idx.data() if idx.isValid() else comp.currentCompletion()
+                    if fn:
+                        _insert(fn)
+                        comp.popup().hide()
+                        return True
+            return False
+
+    kf = _KeyFilter(ed)
+    ed.installEventFilter(kf)
+    comp.activated.connect(_insert)
+    ed.textEdited.connect(_on_edit)
+    ed._formula_comp = comp
+    ed._formula_kf = kf
+    return comp
+
 class Deleg(QStyledItemDelegate):
+    def createEditor(s, parent, option, index):
+        ed = super().createEditor(parent, option, index)
+        if isinstance(ed, QLineEdit):
+            attach_formula_completer(ed)
+        return ed
+
     def eventFilter(s, ed, ev):
         if ev.type() == QEvent.Type.FocusOut:
             v = s.parent()
@@ -1500,12 +1559,7 @@ class Main(QMainWindow):
         s.formula = QLineEdit(); s.formula.setObjectName("formula")
         s.formula.returnPressed.connect(lambda: s.commit(False))
         s.formula.installEventFilter(s)
-        s.comp = QCompleter(sorted(k for k in F.keys() if k not in ("TRUE", "FALSE")), s.formula)
-        s.comp.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        s.comp.setWidget(s.formula)
-        s.comp.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
-        s.comp.activated.connect(s.insert_formula_completion)
-        s.formula.textEdited.connect(s.on_formula_edited)
+        s.comp = attach_formula_completer(s.formula)
         s.b_fill = QPushButton(); s.b_fill.clicked.connect(lambda: s.commit(True))
         
         # Row 1: Excel-style format toolbar
@@ -1791,31 +1845,6 @@ class Main(QMainWindow):
         for k, act in s.sc_map.items():
             seq = s.shortcuts.get(k, "")
             act.setShortcut(QKeySequence(seq) if seq else QKeySequence())
-
-    def on_formula_edited(s, text):
-        pos = s.formula.cursorPosition()
-        head = text[:pos]
-        if head.startswith("'"):
-            if s.comp.popup().isVisible(): s.comp.popup().hide()
-            return
-        m = re.search(r"([A-Za-z]+)$", head)
-        if m and len(m.group(1)) >= 2:
-            s.comp.setCompletionPrefix(m.group(1).upper())
-            if s.comp.completionCount() > 0:
-                s.comp.complete()
-                return
-        if s.comp.popup().isVisible():
-            s.comp.popup().hide()
-
-    def insert_formula_completion(s, fn_name):
-        text = s.formula.text()
-        pos = s.formula.cursorPosition()
-        head = text[:pos]
-        m = re.search(r"([A-Za-z]+)$", head)
-        start = m.start(1) if m else pos
-        new_text = text[:start] + fn_name + "(" + text[pos:]
-        s.formula.setText(new_text)
-        s.formula.setCursorPosition(start + len(fn_name) + 1)
 
     def show_saved_status(s, filename):
         s.status_hint.setText(tr("saved_msg").format(name=filename))
