@@ -1560,6 +1560,8 @@ class Main(QMainWindow):
         s.fonts = {**{k: list(v) for k, v in DEF_FONTS.items()}, **cfg.get("fonts", {})}
         s.shortcuts = {**DEF_SHORTCUTS, **{k: v for k, v in cfg.get("shortcuts", {}).items()
                                            if k in DEF_SHORTCUTS and isinstance(v, str)}}
+        s.last_bg_color = cfg.get("last_bg", "#ffffcc") if QColor(cfg.get("last_bg", "")).isValid() else "#ffffcc"
+        s.last_fg_color = cfg.get("last_fg", "#000000") if QColor(cfg.get("last_fg", "")).isValid() else "#000000"
 
         s.model = Model(); s.table = Table(); s.table.setModel(s.model)
         s.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -1716,9 +1718,17 @@ class Main(QMainWindow):
         
         QApplication.instance().installEventFilter(s)
         
-        if s.current_work_memo and s.current_work_memo.get("raw"):
-            raw = {tuple(map(int, k.split(","))): v for k, v in s.current_work_memo.get("raw", {}).items()}
-            style = {tuple(map(int, k.split(","))): v for k, v in s.current_work_memo.get("style", {}).items()}
+        try: last_m = int(s.st.value("last_memo_index", 0))
+        except (ValueError, TypeError): last_m = 0
+        if not (0 <= last_m <= len(s.memos)): last_m = 0
+        s.current_memo_index = last_m
+        s.mlist.blockSignals(True)
+        s.mlist.setCurrentRow(last_m)
+        s.mlist.blockSignals(False)
+        target_memo = s.current_work_memo if last_m == 0 else s.memos[last_m - 1]
+        if target_memo and (target_memo.get("raw") or target_memo.get("style")):
+            raw = {tuple(map(int, k.split(","))): v for k, v in target_memo.get("raw", {}).items()}
+            style = {tuple(map(int, k.split(","))): v for k, v in target_memo.get("style", {}).items()}
             s.model.reset_data(raw, style)
         
         g = s.st.value("geo")
@@ -2384,7 +2394,8 @@ class Main(QMainWindow):
             QMessageBox.warning(s, "XcelBox", str(e))
 
     def save(s):
-        s.st.setValue("cfg", json.dumps(dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts, shortcuts=s.shortcuts),
+        s.st.setValue("cfg", json.dumps(dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts,
+                                             shortcuts=s.shortcuts, last_bg=s.last_bg_color, last_fg=s.last_fg_color),
                                         ensure_ascii=False))
         s.st.setValue("splitter_sizes", s.splitter.sizes())
                                         
@@ -2393,6 +2404,7 @@ class Main(QMainWindow):
         s.st.setValue("geo", s.saveGeometry())
         s.st.setValue("splitter_sizes", s.splitter.sizes())
         s.st.setValue("memo_visible", not s.memo_container.isHidden())
+        s.st.setValue("last_memo_index", s.current_memo_index)
         cur = s.table.currentIndex()
         if cur.isValid(): s.st.setValue("last_cell", f"{cur.row()},{cur.column()}")
         s.save()
