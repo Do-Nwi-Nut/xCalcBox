@@ -289,14 +289,14 @@ def col_idx(s):
     for ch in s: c = c * 26 + ord(ch) - 64
     return c - 1
 
-AUTO = re.compile(r"\s*(?:(?:\$?[A-Za-z]{1,3}\$?\d+|\d+\.?\d*|\.\d+|[-+*/^()])\s*)+")
+AUTO = re.compile(r"\s*(?:(?:\$?[A-Za-z]{1,3}\$?\d+|\d+\.?\d*|\.\d+|[-+*/^()%])\s*)+")
 
 CALC_TOK = re.compile(
     r"\s*(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?"   # A1 / A1:B2
     r"|\d+\.?\d*|\.\d+"                                          # numbers
     r"|[A-Za-z_][A-Za-z0-9_.]*\("                                  # function(
     r"|\"[^\"]*\"?"                                               # "text"
-    r"|[-+*/^(),;:<>=&])\s*")
+    r"|[-+*/^()%(),;:<>=&])\s*")
 
 def calc_like(t):
     """'=' 없이 입력한 수식(예: 5446-sum( , 1+A1*max(B1,)도 수식 입력 중인지 판단"""
@@ -309,7 +309,7 @@ def calc_like(t):
         if tok.endswith("(") and len(tok) > 1:
             if tok[:-1].upper() not in F: return False
             has_op = True
-        elif tok in ("+", "-", "*", "/", "^"): has_op = True
+        elif tok in ("+", "-", "*", "/", "^", "%"): has_op = True
         i = m.end()
     return has_op
 
@@ -318,7 +318,7 @@ def is_formula(t):
     if t.startswith("="): return True
     stripped = t.strip().upper()
     if any(stripped.startswith(k + "(") for k in F.keys()): return True
-    if AUTO.fullmatch(t) and re.search(r"[-+*/^A-Za-z]", t): return True
+    if AUTO.fullmatch(t) and re.search(r"[-+*/^%A-Za-z]", t): return True
     if calc_like(t): return True
     return False
 
@@ -719,7 +719,7 @@ class Sheet:
         stripped = t.strip().upper()
         is_func_call = any(stripped.startswith(k + "(") for k in F.keys())
         
-        if is_func_call or t.startswith("=") or (AUTO.fullmatch(t) and re.search(r"[-+*/^A-Za-z]", t)) or calc_like(t):
+        if is_func_call or t.startswith("=") or (AUTO.fullmatch(t) and re.search(r"[-+*/^%A-Za-z]", t)) or calc_like(t):
             try:
                 body = re.split(r'("[^"]*")', f_str)
                 opn = sum(x.count("(") - x.count(")") for k, x in enumerate(body) if k % 2 == 0)
@@ -1186,6 +1186,10 @@ class Table(QTableView):
 
     def closeEditor(s, ed, hint):
         s._clear_hl(); s._last = None; super().closeEditor(ed, hint)
+        if hint == QStyledItemDelegate.EndEditHint.SubmitModelCache:
+            cur = s.currentIndex()
+            if cur.isValid() and cur.row() + 1 < s.model().rowCount():
+                s.setCurrentIndex(s.model().index(cur.row() + 1, cur.column()))
 
     def keyPressEvent(s, e):
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
@@ -1205,6 +1209,13 @@ class Table(QTableView):
         elif e.matches(QKeySequence.StandardKey.Paste): s.paste()
         elif e.key() == Qt.Key.Key_Delete:
             s.model().put({(i.row(), i.column()): "" for i in s.selectedIndexes()})
+        elif e.key() == Qt.Key.Key_Backspace and s.state() != QTableView.State.EditingState:
+            cur = s.currentIndex()
+            if cur.isValid():
+                s.model().put({(cur.row(), cur.column()): ""})
+                s.edit(cur)
+                e.accept()
+                return
         else: super().keyPressEvent(e)
 
     def copy_sel(s):
@@ -2164,6 +2175,15 @@ class Main(QMainWindow):
                 nt, np = toggle_f4_ref(txt, pos)
                 s.formula.setText(nt)
                 s.formula.setCursorPosition(np)
+                return True
+            elif e.key() == Qt.Key.Key_Escape and o is s.formula:
+                if s.comp.popup().isVisible():
+                    s.comp.popup().hide()
+                    return True
+                s.table._clear_hl(); s.table._last = None
+                cur = s.table.currentIndex()
+                s.formula.setText(s.model.sh.raw.get((cur.row(), cur.column()), "") if cur.isValid() else "")
+                s.table.setFocus()
                 return True
             s._alt_clean = False; s._alt_t = 0.0
         elif t == QEvent.Type.KeyRelease and e.key() == Qt.Key.Key_Alt:
