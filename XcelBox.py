@@ -31,7 +31,7 @@ S = {
  "custom": ("사용자 지정...", "カスタマイズ...", "Customize..."),
  "default": ("기본 테마", "デフォルトテーマ", "Default"), "count": ("개수", "個数", "Count"),
  "sum": ("합계", "合計", "Sum"), "avg": ("평균", "平均", "Average"),
- "title": ("XcelBox", "XcelBox", "XcelBox"),
+ "title": ("xCalcbox", "xCalcbox", "xCalcbox"),
  "reset": ("기본값으로 초기화", "デフォルトにリセット", "Reset to default"),
  "apply": ("적용", "適用", "Apply"), "close": ("닫기", "閉じる", "Close"),
  "colors": ("색상", "色", "Colors"), "fonts": ("글꼴 / 크기", "フォント / サイズ", "Fonts / Size"),
@@ -64,7 +64,7 @@ S = {
  "import_cfg": ("설정 불러오기", "設定インポート", "Import Config"),
  "help": ("도움말", "ヘルプ", "Help"),
  "help_guide": ("단축키 및 함수 안내", "ショートカット・関数ガイド", "Shortcuts & Functions"),
- "about": ("XcelBox 정보 / 라이선스", "XcelBox について / ライセンス", "About XcelBox / Licenses"),
+ "about": ("xCalcbox 정보 / 라이선스", "xCalcbox について / ライセンス", "About xCalcbox / Licenses"),
  "num_fmt": ("표시 형식", "表示形式", "Number Format"),
  "fmt_general": ("일반", "標準", "General"),
  "fmt_comma": ("천 단위 (1,234)", "桁区切り (1,234)", "Thousands (1,234)"),
@@ -174,8 +174,16 @@ THEME_ALIASES = {"Discord": "Blurple Dark", "Pokémon": "Sunny Gold"}
 
 def get_app_data_dir():
     base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
-    p = Path(base) if base else (Path.home() / ".xcelbox")
+    p = Path(base) if base else (Path.home() / ".xcalcbox")
     p.mkdir(parents=True, exist_ok=True)
+    old_dir = p.parent.parent / "XcelBox" / "XcelBox"
+    if old_dir.exists() and old_dir != p:
+        for fname in ("settings.ini", "memos.json"):
+            if not (p / fname).exists() and (old_dir / fname).exists():
+                try:
+                    (p / fname).write_text((old_dir / fname).read_text(encoding="utf-8"), encoding="utf-8")
+                except OSError:
+                    pass
     return p
 
 def get_memo_file():
@@ -1393,7 +1401,7 @@ class Dlg(QDialog):
 
     def export_cfg(s):
         cfg = dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts, shortcuts=s.shortcuts)
-        p, _ = QFileDialog.getSaveFileName(s, tr("export_cfg"), "xcelbox_config.json", "JSON (*.json)")
+        p, _ = QFileDialog.getSaveFileName(s, tr("export_cfg"), "xcalcbox_config.json", "JSON (*.json)")
         if p:
             Path(p).write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -1976,7 +1984,7 @@ class Main(QMainWindow):
                 "</ul>"
             )
         tb.setHtml(
-            f"<h3>XcelBox {tr('help_guide')}</h3>"
+            f"<h3>xCalcbox {tr('help_guide')}</h3>"
             f"{guide_html}"
             f"<h4>Supported Functions ({len(F) - 2})</h4>"
             f"<p style='line-height:1.5'>{funcs}</p>"
@@ -1998,7 +2006,7 @@ class Main(QMainWindow):
             desc = "Lightweight independent spreadsheet calculator with Excel-compatible formulas."
             lic_title = "Open-Source Licenses"
         tb.setHtml(
-            f"<h3>XcelBox 1.0.0</h3>"
+            f"<h3>xCalcbox 1.0.0</h3>"
             f"<p>{desc}</p>"
             f"<h4>{lic_title}</h4>"
             "<ul>"
@@ -2284,14 +2292,14 @@ class Main(QMainWindow):
         try:
             res = s._read_xlsx(p) if p.lower().endswith((".xlsx", ".xlsm")) else s._read_csv(p)
         except ImportError:
-            QMessageBox.warning(s, "XcelBox", tr("no_openpyxl")); return
+            QMessageBox.warning(s, "xCalcbox", tr("no_openpyxl")); return
         except Exception as e:
-            QMessageBox.warning(s, "XcelBox", f"{type(e).__name__}: {e}"); return
+            QMessageBox.warning(s, "xCalcbox", f"{type(e).__name__}: {e}"); return
         if res is None: return                              # 시트 선택 취소
         data, style, cut = res
         s.model.reset_data(data, style)
         s.table.clearSelection(); s.on_cur(); s.update_status(); s.auto_save_memo()
-        if cut: QMessageBox.information(s, "XcelBox", tr("truncated"))
+        if cut: QMessageBox.information(s, "xCalcbox", tr("truncated"))
 
     def _read_csv(s, p):
         for enc in ("utf-8-sig", "cp949"):                  # 한국어 엑셀이 만든 CSV(cp949)도 읽기
@@ -2310,7 +2318,7 @@ class Main(QMainWindow):
         try:
             ws = wb.active
             if len(wb.sheetnames) > 1:
-                name, ok = QInputDialog.getItem(s, "XcelBox", tr("pick_sheet"), wb.sheetnames,
+                name, ok = QInputDialog.getItem(s, "xCalcbox", tr("pick_sheet"), wb.sheetnames,
                                                 wb.sheetnames.index(ws.title), False)
                 if not ok: return None
                 ws = wb[name]
@@ -2343,7 +2351,7 @@ class Main(QMainWindow):
             from openpyxl import Workbook
             from openpyxl.styles import PatternFill, Font
         except ImportError:
-            QMessageBox.warning(s, "XcelBox", tr("no_openpyxl")); return
+            QMessageBox.warning(s, "xCalcbox", tr("no_openpyxl")); return
         p, _ = QFileDialog.getSaveFileName(s, "", "sheet.xlsx", "Excel (*.xlsx)")
         if not p: return
         if not p.lower().endswith(".xlsx"): p += ".xlsx"
@@ -2372,7 +2380,7 @@ class Main(QMainWindow):
         try:
             wb.save(p)
             s.show_saved_status(Path(p).name)
-        except OSError as e: QMessageBox.warning(s, "XcelBox", str(e))
+        except OSError as e: QMessageBox.warning(s, "xCalcbox", str(e))
 
     def save_csv(s):
         p, _ = QFileDialog.getSaveFileName(s, "", "sheet.csv", "CSV (*.csv)")
@@ -2391,7 +2399,7 @@ class Main(QMainWindow):
                 csv.writer(f).writerows(rows)
             s.show_saved_status(Path(p).name)
         except OSError as e:
-            QMessageBox.warning(s, "XcelBox", str(e))
+            QMessageBox.warning(s, "xCalcbox", str(e))
 
     def save(s):
         s.st.setValue("cfg", json.dumps(dict(lang=LANG, theme=s.theme, colors=s.colors, fonts=s.fonts,
@@ -2425,13 +2433,13 @@ def install_excepthook():
             pass
         app = QApplication.instance()
         if app is not None:
-            QMessageBox.critical(None, "XcelBox", f"{exc_type.__name__}: {exc_value}")
+            QMessageBox.critical(None, "xCalcbox", f"{exc_type.__name__}: {exc_value}")
     sys.excepthook = _hook
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    app.setOrganizationName("XcelBox")
-    app.setApplicationName("XcelBox")
+    app.setOrganizationName("xCalcbox")
+    app.setApplicationName("xCalcbox")
     app.setStyle("Fusion")
     ico = resource_path("XcelBox ico.ico")
     if ico.exists():
