@@ -2441,7 +2441,7 @@ if __name__ == "__main__":
     app.setOrganizationName("xCalcbox")
     app.setApplicationName("xCalcbox")
     app.setStyle("Fusion")
-    ico = resource_path("XcelBox ico.ico")
+    ico = resource_path("xCalcbox.ico")
     if ico.exists():
         app.setWindowIcon(QIcon(str(ico)))
     install_excepthook()

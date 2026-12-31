@@ -3,7 +3,7 @@ chcp 65001 > nul
 cd /d "%~dp0"
 
 echo [1/3] PyInstaller --onedir 빌드...
-python -m PyInstaller XcelBox.spec --clean --noconfirm
+python -m PyInstaller xCalcbox.spec --clean --noconfirm
 if errorlevel 1 exit /b 1
 
 echo [2/3] MSIX 스테이징 폴더 준비...

@@ -1,10 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 a = Analysis(
-    ['XcelBox.py'],
+    ['xCalcbox.py'],
     pathex=[],
     binaries=[],
-    datas=[('XcelBox ico.ico', '.')],
+    datas=[('xCalcbox.ico', '.')],
     hiddenimports=['openpyxl'],
     hookspath=[],
     hooksconfig={},
@@ -31,7 +31,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['XcelBox ico.ico'],
+    icon=['xCalcbox.ico'],
 )
 
 coll = COLLECT(
