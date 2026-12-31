@@ -5,16 +5,15 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap rescap">
 
-  <!-- Microsoft Partner Center에서 발급받은 Identity Name과 Publisher로 교체하세요 -->
   <Identity
-    Name="DoNwiNut.xCalcbox"
-    Publisher="CN=DoNwiNut"
+    Name="donwinut.xCalcbox"
+    Publisher="CN=4189B2D4-084F-44BA-9F70-3616A5C6C750"
     Version="1.0.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>xCalcbox</DisplayName>
-    <PublisherDisplayName>DoNwiNut</PublisherDisplayName>
+    <PublisherDisplayName>donwinut</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
